@@ -291,6 +291,7 @@ Then ask the `draw` skill to re-render the diagram from its source.
 | `rnfab board` | command | Prints one line per open task: key, status, title, labels, open blockers, and id |
 | `rnfab kaneo` | command | Reads and changes Kaneo tasks by key, with the `.env` API key, and prints JSON: `get`, `set-status`, `comment`, `label`, `relate`, `create`, `position`, and `describe` |
 | `rnfab notify` | command | Sends a notification to Discord, with Telegram as the fallback |
+| `rnfab preflight` | command | Checks that a batch can run unattended: the Kaneo, Outline, and `gh` sign-ins, the check commands, manual blockers, and the open agent pull request cap |
 | `rnfab reference-check` | command, CI | Fails when a committed file cites a tracker item |
 | `rnfab svg-theme` | command | Makes an exported diagram SVG follow the viewer's light or dark mode |
 | `rnfab validate` | command | Checks task drafts against the task format |

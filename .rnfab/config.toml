@@ -22,6 +22,8 @@ guardrail_denial_attempts = 2
 ignored_paths = []
 # Run by the quality gate. Empty means not configured.
 lint_command = ".venv/bin/ruff check ."
+# Open agent pull requests at or above this stop a batch before it starts.
+open_pr_cap = 2
 # Three failed gate runs on one task means the fix needs the human.
 quality_gate_attempts = 3
 # The remote batches pull from and push to.
