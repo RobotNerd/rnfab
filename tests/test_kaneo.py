@@ -76,6 +76,7 @@ def two_task_board(fake):
 def test_get_prints_the_task_as_json_when_it_exists(tmp_path, fake):
     server = two_task_board(fake)
     server.tasks["task-1"]["labels"] = [{"id": "label-bug", "name": "bug"}]
+    server.tasks["task-1"]["updatedAt"] = "2026-11-01T00:00:00.000Z"
 
     result = run(tmp_path, server, "get", "EX-1")
 
@@ -90,6 +91,7 @@ def test_get_prints_the_task_as_json_when_it_exists(tmp_path, fake):
         "relations": [{"direction": "to", "key": "EX-2", "type": "blocks"}],
         "status": "to-do",
         "title": "Task 1",
+        "updated_at": "2026-11-01T00:00:00.000Z",
     }
 
 

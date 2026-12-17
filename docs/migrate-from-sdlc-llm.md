@@ -250,3 +250,7 @@ The skills no longer pin a model or name Claude Code's tools. They name capabili
 * `tier-l`
 
 Without them, `rnfab kaneo label` fails when `plan` attaches a tier.
+
+## Let groom apply safe fixes
+
+`groom` now applies re-ranking, moving a ready Planned task to To Do, and closing a finished epic without asking. It judges a task stale by `updated_at`, which `rnfab kaneo get` now prints, and it writes no `kept` comments. No step is needed. Old `kept` comments are harmless and can stay.

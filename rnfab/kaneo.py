@@ -118,6 +118,7 @@ def task_json(api, settings, task):
         "relations": relations,
         "status": detail["status"],
         "title": detail["title"],
+        "updated_at": detail.get("updatedAt"),
     }
 
 
