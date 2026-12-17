@@ -4,7 +4,7 @@ Runs after the batch's checks pass and before the pull request opens.
 
 ## Reviewer thread
 
-Start a reviewer child thread on the chosen reviewer's provider and model, not the coder's, with the start-a-child-thread capability. Give it:
+Start a reviewer child thread on the chosen reviewer's provider and model, as `roles.md` chose it, with the start-a-child-thread capability. Give it:
 
 * the batch branch's diff against the default branch
 * the tasks' text, with their acceptance criteria
@@ -15,9 +15,9 @@ Its brief is to find reasons not to merge. It also checks every external command
 
 ## Rounds
 
-1. Run round 1 on the diff, always.
+1. Run round 1 on the diff. A resumed batch with a round comment instead continues after its newest one, restoring the findings, answers, and nits it lists, and still stops after round 3.
 2. For each `important` finding, the coder fixes it or answers why it's wrong, then reruns the checks, fixing until they pass, at most `quality_gate_attempts` times. Still failing, stop as the skill's quality-gate rule says. Fixes are committed on the batch branch, never pushed.
-3. After each round, add a comment on the batch's first task: `Review round <n>: <count> important, <count> nits, at <commit>`, with the open `important` findings listed. A resumed batch continues after the newest such comment.
+3. After each round, add a comment on the batch's first task: `Review round <n>: <count> important, <count> nits, at <commit>`, listing each open `important` finding with the coder's answer, and each nit, with file and line.
 4. Start the next round with the new diff and the coder's answers. A round with no `important` finding ends the loop.
 5. After 3 rounds, stop starting rounds, even if an `important` finding is open.
 
