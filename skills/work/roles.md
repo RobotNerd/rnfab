@@ -22,6 +22,16 @@ Tell each coder child thread the task key, and to:
 * never ask the developer; return a blocker instead
 * return at most five lines: what changed, the checks' result, the commit, and any blocker or follow-up
 
+## Batch checks
+
+On the batch branch, run the repo's checks (`test_command`, `lint_command`, `format_command`), then the reference check:
+
+```bash
+rnfab reference-check
+```
+
+A passing run prints nothing and exits 0.
+
 ## Merging
 
 * Merge in the batch branch's own checkout, one merge at a time, and merge each finished coder branch before starting a task it blocks.

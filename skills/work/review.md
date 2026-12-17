@@ -15,7 +15,7 @@ Its brief is to find reasons not to merge. It also checks every external command
 
 ## Rounds
 
-1. Run round 1 on the diff. A resumed batch with a round comment instead continues after its newest one, restoring the findings, answers, and nits it lists, and still stops after round 3.
+1. Run round 1 on the diff. A resumed batch with a round comment instead continues after its newest one, restoring the findings, answers, and nits it lists, and still stops after round 3. A round counts as finished only for the commit it names: if the batch branch has moved past it, the next round reviews the new commits. With no round left, list the unreviewed commits at the top of the pull request body, and send the ASK.
 2. For each `important` finding, the coder fixes it or answers why it's wrong, then reruns the checks, fixing until they pass, at most `quality_gate_attempts` times. Still failing, stop as the skill's quality-gate rule says. Fixes are committed on the batch branch, never pushed.
 3. After each round, add a comment on the batch's first task: `Review round <n>: <count> important, <count> nits, at <commit>`, listing each open `important` finding with the coder's answer, and each nit, with file and line.
 4. Start the next round with the new diff and the coder's answers. A round with no `important` finding ends the loop.

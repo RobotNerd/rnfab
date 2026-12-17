@@ -27,7 +27,7 @@ The commit's type comes from the task's type label:
 
 ## One commit per task
 
-A batch branch has one commit per task, in the batch's order:
+A batch branch has one commit per task. Tasks build in parallel, so commits land in the order they merge into the batch branch, each after its blockers' commits. The merge commits that combine coder branches stay:
 
 * **Subject:** `<type>(<task key>): <task title, lowercased>`
 * **Body:** what changed, as a list, and any follow-up tasks created, by key.
