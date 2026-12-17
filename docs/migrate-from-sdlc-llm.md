@@ -1,6 +1,6 @@
 # Migrate from sdlc-llm to rnfab
 
-The plugin, its marketplace, and the per-repo config folder were renamed from `sdlc-llm` to `rnfab`.
+The GitHub repo, the plugin, its marketplace, and the per-repo config folder were renamed from `sdlc-llm` to `rnfab`.
 Until a repo moves its config, the plugin falls back to `.sdlc/config.toml`. When both folders hold a config, `.rnfab/config.toml` wins.
 
 Each later change that needs a migration step adds it to this guide.
@@ -22,7 +22,7 @@ Each later change that needs a migration step adds it to this guide.
 3. Add the marketplace again, so it loads under its new name:
 
    ```bash
-   claude plugin marketplace add RobotNerd/sdlc-llm
+   claude plugin marketplace add RobotNerd/rnfab
    ```
 
 4. Install the plugin under its new name:
@@ -31,11 +31,19 @@ Each later change that needs a migration step adds it to this guide.
    claude plugin install rnfab@rnfab --scope user
    ```
 
-5. Re-enter the plugin options, which don't carry over:
+5. Re-enter the plugin options, which don't carry over. List them, with each one's state:
 
    ```bash
    claude plugin configure rnfab@rnfab
    ```
+
+   Then save the values, replacing each URL with your own:
+
+   ```bash
+   echo '{"kaneo_url":"https://kaneo.example.com","outline_url":"https://outline.example.com"}' | claude plugin configure rnfab@rnfab --values-stdin
+   ```
+
+   Restart Claude Code to apply them.
 
 6. In each repo that uses the plugin, move the config folder, scratch state included:
 
@@ -52,3 +60,11 @@ Each later change that needs a migration step adds it to this guide.
 8. If the repo's config sets `throwaway_test_dir` under `.sdlc/local/`, change it to `.rnfab/local/`.
 
 9. Commit the move.
+
+## Point a clone at the renamed repo
+
+GitHub redirects the old name, but a clone of the plugin's repo should use the new one:
+
+```bash
+git remote set-url origin git@github.com:RobotNerd/rnfab.git
+```

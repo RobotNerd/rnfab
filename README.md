@@ -13,7 +13,7 @@ and merges every pull request; the skills never push to `main` or merge.
 Install the plugin once per machine, at user scope, from the marketplace on GitHub:
 
 ```bash
-claude plugin marketplace add RobotNerd/sdlc-llm
+claude plugin marketplace add RobotNerd/rnfab
 ```
 
 ```bash
