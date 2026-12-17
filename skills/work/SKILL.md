@@ -1,17 +1,17 @@
 ---
 name: work
 description: Implements a batch of Kaneo To Do tasks on one branch and opens one pull request for it. Use when the developer asks to work, implement, build, or do one or more tasks by key, to start or resume a batch, or says "merged" after merging a batch's pull request.
-allowed-tools: Bash(rnfab board*), Bash(rnfab kaneo *), Bash(rnfab notify *)
+allowed-tools: Bash(rnfab board*), Bash(rnfab kaneo *), Bash(rnfab notify *), Bash(rnfab preflight *)
 ---
 
 # work
 
-Implements the given tasks in order, one child thread per task, and stops only on a real blocker. The Kaneo project and repo settings are in `.rnfab/config.toml`. The repo's rules are in `AGENTS.md`, and its guidelines are in `docs/guidelines/`.
+Implements the given tasks, one child thread per task, in parallel where unblocked, and stops only on a real blocker. The Kaneo project and repo settings are in `.rnfab/config.toml`. The repo's rules are in `AGENTS.md`, and its guidelines are in `docs/guidelines/`.
 
 ## Hard rules
 
 - Never push to the default branch, and never merge a pull request. The developer merges.
-- Each task is implemented in a fresh child thread. Keep only its summary; don't read its diff into this session. Tool names for capabilities such as child threads and pull requests are in `../capabilities.md`.
+- Each task is implemented in a fresh child thread. Keep only its summary; don't read its diff into this session. Tool names for capabilities such as child threads, providers, and pull requests are in `../capabilities.md`.
 - Kaneo is the batch's state. Read it before acting, so a new session resumes where the last one stopped.
 - A flaky test fails and then passes, or the reverse, with no code change between runs. Rewrite one the task wrote or changed to be deterministic before the pull request opens. For one the task didn't touch, or when the right fix is unclear, stop and ask the developer. Never rerun it until green, skip it, or loosen it, and add no extra suite runs to find flaky tests.
 - Change Kaneo only with `rnfab kaneo <command> <key>`, never with the Kaneo tools; `rnfab kaneo --help` lists the commands. Read the board only with `rnfab board`. It prints one line per open task: key, status, title, labels, open blockers, and id.
@@ -35,17 +35,19 @@ Use `ASK` for a question and `STOP` for anything else. Every `ASK` passes `--rep
 
 ## Batch
 
-1. Before any work, read the board, and find each task in the batch by its key. Skip tasks already in in-review or done. Stop, listing each problem, if any other task isn't in To Do or In Progress, or is blocked by a task that's outside the batch or later in it. A task missing from the board is done or archived; read it by number to tell which.
-2. Branch: `<branch_prefix><number of the first task>-<short slug>`. If it exists locally or on the remote, check it out. Otherwise fetch, then branch from the up-to-date default branch.
-3. For each remaining task, in the order given, start a child thread. Tell it the task key, and to:
-   - set the task to in-progress with `rnfab kaneo set-status`, and implement it to its acceptance criteria and testing strategy
-   - follow `AGENTS.md` and the commit conventions, and read a `docs/guidelines/` file only when a step needs it
-   - run the repo's checks (`test_command`, `lint_command`, `format_command`), fixing and re-running until they pass, at most `quality_gate_attempts` times
-   - commit with the task key in the message, and never push
-   - never ask the developer; return a blocker instead
-   - return at most five lines: what changed, the checks' result, the commit, and any blocker or follow-up
-4. After each child thread, check the commit exists. Then move the task to in-review with a comment: what changed, and any follow-up. On a blocker, stop.
-5. After the last task, push the branch and open one pull request (the open-a-pull-request capability), unless one is open. Its title says what the batch does; its body lists each task's key and title with a line on what changed. Then send DONE, with the guide from the link-a-pull-request-guide capability: `rnfab notify --skill work --kind DONE --text "<what the batch did>" --link "<PR url>" --guide-link "<guide url>"`, and stop.
+Roles, the coder brief, and the merge rules are in `roles.md`; read it first.
+1. Run preflight, with the batch's keys, before any branch exists. On failure, stop with an ASK listing every failure.
+
+   ```bash
+   rnfab preflight <key> [<key>...]
+   ```
+   It prints `{"ok": true}` when every check passes.
+2. Choose the roles, per `roles.md`: the coder is the thread's own agent, and the reviewer is the one the request names, else the first available provider other than the coder's. With none, stop with an ASK. A later message naming a reviewer changes it for the rest of the batch. Record both in a comment on the batch's first task; a resumed batch reuses the comment's roles unless the request names others.
+3. Read the board, and find each task in the batch by its key. Skip tasks already in in-review or done. Stop, listing each problem, if any other task isn't in To Do or In Progress, or is blocked by a task that's outside the batch or later in it. A task missing from the board is done or archived; read it by number to tell which.
+4. Branch: `<branch_prefix><number of the first task>-<short slug>`. If it exists locally or on the remote, check it out. Otherwise fetch, then branch from the up-to-date default branch.
+5. Start a coder child thread, in its own worktree off the batch branch, for each remaining task with no open blocker in the batch, all at once, with the brief in `roles.md`. A task starts only after its blockers have merged into the batch branch.
+6. As each coder finishes, check its commit exists, then merge its branch into the batch branch. A conflict goes to a new coder thread, and stops with an ASK if it isn't resolved. Move the task to in-review with a comment: what changed, and any follow-up. On a blocker, stop. Start the tasks it unblocked.
+7. After the last task, push the branch and open one pull request (the open-a-pull-request capability), unless one is open. Its title says what the batch does; its body lists each task's key and title with a line on what changed. Then send DONE, with the guide from the link-a-pull-request-guide capability: `rnfab notify --skill work --kind DONE --text "<what the batch did>" --link "<PR url>" --guide-link "<guide url>"`, and stop.
 
 ## Merged
 

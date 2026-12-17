@@ -254,3 +254,11 @@ Without them, `rnfab kaneo label` fails when `plan` attaches a tier.
 ## Let groom apply safe fixes
 
 `groom` now applies re-ranking, moving a ready Planned task to To Do, and closing a finished epic without asking. It judges a task stale by `updated_at`, which `rnfab kaneo get` now prints, and it writes no `kept` comments. No step is needed. Old `kept` comments are harmless and can stay.
+
+## Choose the coder and reviewer in the thread
+
+`work` now builds tasks with no open blocker in parallel, each in its own worktree, and picks its reviewer from the request. No config or label changes. To name the reviewer, end the request with `review with codex`. With none named, `work` uses the first available provider other than the thread's own, and stops with an ASK when there is none. If a repo's `.claude/settings.json` lists the skills' commands, add this entry:
+
+```text
+Bash(rnfab preflight *)
+```
