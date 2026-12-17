@@ -254,3 +254,20 @@ Without them, `rnfab kaneo label` fails when `plan` attaches a tier.
 ## Let groom apply safe fixes
 
 `groom` now applies re-ranking, moving a ready Planned task to To Do, and closing a finished epic without asking. It judges a task stale by `updated_at`, which `rnfab kaneo get` now prints, and it writes no `kept` comments. No step is needed. Old `kept` comments are harmless and can stay.
+
+## Choose the coder and reviewer in the thread
+
+`work` now builds tasks with no open blocker in parallel, each in its own worktree, and picks its reviewer from the request. No config or label changes. If a repo's `.claude/settings.json` lists the skills' commands, add this entry:
+
+```text
+Bash(rnfab preflight *)
+```
+
+## Review every batch with a second agent
+
+`work` now reviews each batch with a reviewer child thread, up to 3 rounds, before it opens the pull request. Findings left open lead the pull request body, and the notification is an ASK. No config or label changes.
+
+* To name the reviewer, end the request with `review with codex`, or another provider and model.
+* With none named, `work` uses the first available provider other than the thread's own, and stops with an ASK when there is none.
+* A reviewer on the thread's own provider runs only when the request names it, and the pull request body says so.
+* Outside T3 Code, a reviewer on another provider can't run, and the pull request body says the cross-agent review didn't run.

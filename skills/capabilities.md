@@ -6,7 +6,8 @@ Skills name what they need done, not a runtime's tool. This table maps each capa
 |------------|---------|-------------|-------|
 | Run a command | The shell tool | `Bash` | The shell tool |
 | Read and write Outline docs | The `outline` MCP tools | The `outline` MCP tools | The `outline` MCP tools, when the MCP server is configured |
-| Start a child thread | `delegate_task`, with `target` naming the provider and model, and `isolation: "worktree"` for its own worktree | `Agent` | `spawn_agent` |
+| List providers and models | `orchestrator_capabilities` | Not available: the session's own provider only | Not available: the session's own provider only |
+| Start a child thread | `delegate_task`, with `target` naming the provider and model, or left out to inherit the thread's provider, model, and options, and `isolation: "worktree"` for its own worktree; never `t3_thread_launch`, which starts top-level threads | `Agent`, with `isolation: "worktree"` for its own worktree | `spawn_agent` |
 | Wait for a child thread's result | The `delegate_task` result, following its `next` | The `Agent` result, or its task notification | `wait`, after `spawn_agent` |
 | Open a pull request | `pull_request_create` | `gh pr create`, through `Bash` | `gh pr create`, through the shell tool |
 | Link a pull request guide | The guide link from `write_pull_request_guides` | The pull request link | The pull request link |
