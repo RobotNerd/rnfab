@@ -68,3 +68,29 @@ GitHub redirects the old name, but a clone of the plugin's repo should use the n
 ```bash
 git remote set-url origin git@github.com:RobotNerd/rnfab.git
 ```
+
+## Remove Kimai time tracking
+
+The plugin no longer tracks time in Kimai. It has no time-tracking hook, no `kimai` MCP server, and no `kimai_mcp_url` option.
+
+1. In each repo, delete the `[time_tracking]` section from `.rnfab/config.toml`, or from `.sdlc/config.toml`. Delete the header and its `url`, `project_id`, `activity_id`, and `agent_user` keys. The plugin ignores a section left behind, so a skipped step breaks nothing.
+
+2. In each repo, delete the `KIMAI_API_TOKEN` line from `.env`. Scripts no longer read it. This command removes it:
+
+   ```bash
+   python3 -c "import pathlib; p = pathlib.Path('.env'); p.write_text(''.join(l for l in p.read_text().splitlines(True) if not l.startswith('KIMAI_API_TOKEN=')))"
+   ```
+
+3. Check the plugin's options. Claude Code may keep the old `kimai_mcp_url` value, which does no harm:
+
+   ```bash
+   claude plugin configure rnfab@rnfab
+   ```
+
+   The plugin's own options are now `kaneo_url` and `outline_url`. If either shows `(required, not set)`, save both, replacing each URL with your own:
+
+   ```bash
+   echo '{"kaneo_url":"https://kaneo.example.com","outline_url":"https://outline.example.com"}' | claude plugin configure rnfab@rnfab --values-stdin
+   ```
+
+4. Sign out of the `kimai` MCP server if you signed in to it. The plugin no longer starts it.
