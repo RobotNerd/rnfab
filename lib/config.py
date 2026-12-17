@@ -1,9 +1,13 @@
-"""Find the repo root and load its committed, secret-free .sdlc/config.toml."""
+"""Find the repo root and load its committed, secret-free .rnfab/config.toml.
+
+A repo that hasn't moved from the old .sdlc/ folder still loads its .sdlc/config.toml.
+"""
 
 import tomllib
 from pathlib import Path
 
-CONFIG_PATH = ".sdlc/config.toml"
+CONFIG_PATH = ".rnfab/config.toml"
+LEGACY_CONFIG_PATH = ".sdlc/config.toml"
 REQUIRED_KEYS = ("config_version",)
 SUPPORTED_CONFIG_VERSION = 1
 
@@ -22,7 +26,10 @@ def find_repo_root(start=None):
 
 
 def load_config(start=None):
-    path = find_repo_root(start) / CONFIG_PATH
+    repo_root = find_repo_root(start)
+    path = repo_root / CONFIG_PATH
+    if not path.is_file() and (repo_root / LEGACY_CONFIG_PATH).is_file():
+        path = repo_root / LEGACY_CONFIG_PATH
     if not path.is_file():
         raise ConfigError(f"no config file at {path}; expected {CONFIG_PATH} at the repo root")
     try:
@@ -40,7 +47,7 @@ def load_config(start=None):
     if type(version) is not int or version != SUPPORTED_CONFIG_VERSION:
         raise ConfigError(
             f"{path} has config_version {version!r}; "
-            f"this version of sdlc-llm supports config_version {SUPPORTED_CONFIG_VERSION}"
+            f"this version of rnfab supports config_version {SUPPORTED_CONFIG_VERSION}"
         )
     return config
 

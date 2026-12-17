@@ -1,6 +1,6 @@
 # Architecture
 
-How sdlc-llm is built, where new code goes, and the decisions behind it.
+How rnfab is built, where new code goes, and the decisions behind it.
 
 ## What it is
 
@@ -35,7 +35,7 @@ A Claude Code plugin for one developer: four skills that plan, groom, implement,
 A project using the plugin keeps everything unique to it in its own repo. The skills read only these:
 
 * `.env`: the Kaneo API key, `KIMAI_API_TOKEN`, the notification tokens, and the Telegram chat id, which isn't a secret. Read only by scripts.
-* `.sdlc/config.toml`: the Kaneo project, the Outline collection, the `[time_tracking]` section that turns on time tracking, and repo settings such as the check commands.
+* `.rnfab/config.toml`: the Kaneo project, the Outline collection, the `[time_tracking]` section that turns on time tracking, and repo settings such as the check commands.
 * `CLAUDE.md`: the project's rules and checks.
 * `docs/guidelines/`: the project's guideline docs, with fixed file names.
 
@@ -47,7 +47,7 @@ A project using the plugin keeps everything unique to it in its own repo. The sk
 | Specs and questions docs | Outline |
 | Time entries | Kimai |
 | Code, tests, config, guideline docs | The repo |
-| Drafts, the running time entry, and other scratch state | `.sdlc/local/` (gitignored) |
+| Drafts, the running time entry, and other scratch state | `.rnfab/local/` (gitignored) |
 | Secrets | `.env` (gitignored), read only by scripts |
 
 Kaneo carries a batch's state between sessions: a new session resumes from the tasks' statuses. The only links between Kaneo and the repo are task keys in commit messages. Committed files never cite tracker items.

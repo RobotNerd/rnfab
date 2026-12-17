@@ -7,7 +7,7 @@ model: opus
 
 # groom
 
-Reviews the open tasks, proposes changes in one numbered list, and makes only the ones the developer confirms. The Kaneo project is in `.sdlc/config.toml`. A task's key is `<project_slug>-<number>`.
+Reviews the open tasks, proposes changes in one numbered list, and makes only the ones the developer confirms. The Kaneo project is in `.rnfab/config.toml`. A task's key is `<project_slug>-<number>`.
 
 ## Hard rules
 

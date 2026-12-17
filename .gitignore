@@ -11,7 +11,7 @@ __pycache__/
 venv/
 
 # Local runtime state
-.sdlc/local/
+.rnfab/local/
 
 # Developer scratch files
 .tmp/

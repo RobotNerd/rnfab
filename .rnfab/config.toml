@@ -28,8 +28,8 @@ quality_gate_attempts = 3
 remote = "origin"
 # Run by the quality gate. Empty means not configured.
 test_command = ".venv/bin/python -m pytest"
-# Under .sdlc/local/, which is gitignored, so throwaway tests are never committed.
-throwaway_test_dir = ".sdlc/local/throwaway-tests"
+# Under .rnfab/local/, which is gitignored, so throwaway tests are never committed.
+throwaway_test_dir = ".rnfab/local/throwaway-tests"
 # Stops a runaway batch before it costs too much. Tune it after a few batches.
 token_budget_per_batch = 5000000
 

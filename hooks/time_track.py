@@ -3,10 +3,10 @@
 UserPromptSubmit starts an entry for the repo's project and activity, unless this repo's
 entry is already running. Stop, StopFailure, and SessionEnd stop it, except that a Stop leaves
 the entry running while a background subagent or shell command the session started hasn't reported back. The
-running entry lives in .sdlc/local/time-entry.json, with the time the hook last ran. A UserPromptSubmit that
+running entry lives in .rnfab/local/time-entry.json, with the time the hook last ran. A UserPromptSubmit that
 finds another session's entry still running stops it at that time, then starts one for this session.
 
-Time tracking is on only when .sdlc/config.toml has a [time_tracking] section. A repo
+Time tracking is on only when .rnfab/config.toml has a [time_tracking] section. A repo
 without one is skipped silently. A failure is a warning on stderr, and the hook always
 exits 0 with nothing on stdout.
 """
@@ -26,7 +26,7 @@ from lib.env import EnvError, load_env, require_secret
 from lib.transcript import running_background_work, transcript_entries
 
 REQUIRED_KEYS = ("url", "project_id", "activity_id", "agent_user")
-STATE_PATH = ".sdlc/local/time-entry.json"
+STATE_PATH = ".rnfab/local/time-entry.json"
 STOP_EVENTS = ("Stop", "StopFailure", "SessionEnd")
 TOKEN_NAME = "KIMAI_API_TOKEN"
 

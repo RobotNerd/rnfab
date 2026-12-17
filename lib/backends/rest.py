@@ -9,7 +9,7 @@ import urllib.request
 TIMEOUT_SECONDS = 20
 # Enough of an error body to show the service's reason without flooding the terminal.
 MAX_ERROR_TEXT = 300
-USER_AGENT = "sdlc-llm"
+USER_AGENT = "rnfab"
 
 
 class RestError(Exception):

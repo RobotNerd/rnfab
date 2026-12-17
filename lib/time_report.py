@@ -33,7 +33,9 @@ def main(argv=None, start=None):
         config = load_config(repo_root)
         settings = config.get("time_tracking")
         if settings is None:
-            raise ConfigError("no [time_tracking] section in .sdlc/config.toml, so there is no Kimai project to report")
+            raise ConfigError(
+                "no [time_tracking] section in .rnfab/config.toml, so there is no Kimai project to report"
+            )
         missing = [key for key in REQUIRED_KEYS if key not in settings]
         if missing:
             raise ConfigError(f"[time_tracking] is missing {', '.join(missing)}")

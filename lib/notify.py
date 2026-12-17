@@ -21,7 +21,7 @@ from lib.env import EnvError, load_env, require_secret
 
 KINDS = ("ASK", "STOP")
 # The Stop hook skips its own message while this exists.
-MARKER_PATH = ".sdlc/local/notify-sent"
+MARKER_PATH = ".rnfab/local/notify-sent"
 DEFAULT_EMOJI = "⚙️"
 ROLES = ("primary", "failover")
 
@@ -99,14 +99,14 @@ def channels_in_order(settings):
 def build_notifier(channel, repo_root):
     env_path = repo_root / ".env"
     secrets = load_env(env_path)
-    user_agent = f"sdlc-llm-notify/{plugin_version()}"
+    user_agent = f"rnfab-notify/{plugin_version()}"
     channel_type = channel.get("type")
     if channel_type == "discord":
         return DiscordNotifier(require_secret(secrets, "DISCORD_WEBHOOK_URL", env_path), user_agent)
     if channel_type == "telegram":
         if "chat_id" in channel:
             raise NotifyError(
-                "chat_id on the telegram channel in .sdlc/config.toml is no longer read; "
+                "chat_id on the telegram channel in .rnfab/config.toml is no longer read; "
                 f"move it to {env_path} as TELEGRAM_CHAT_ID"
             )
         return TelegramNotifier(

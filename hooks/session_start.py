@@ -1,7 +1,7 @@
 """SessionStart hook: put the in-progress and in-review tasks in the session's context.
 
 Claude Code adds this hook's stdout to the context. The plugin's hooks run in every
-project it's enabled in, so a project without .sdlc/config.toml is skipped silently.
+project it's enabled in, so a project without .rnfab/config.toml is skipped silently.
 The hook never blocks the session: it always exits 0.
 """
 
@@ -36,7 +36,7 @@ def main(api=None):
         exit_code = 1
         errors.write(f"{type(error).__name__}: {error}")
     if exit_code != 0:
-        print(f"sdlc-llm couldn't read the Kaneo board at session start: {errors.getvalue().strip()}")
+        print(f"rnfab couldn't read the Kaneo board at session start: {errors.getvalue().strip()}")
     elif output.getvalue():
         print(f"{HEADING}\n{output.getvalue().rstrip()}")
     else:

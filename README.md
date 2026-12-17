@@ -1,4 +1,4 @@
-# sdlc-llm
+# rnfab
 
 A Claude Code plugin for a solo developer who builds software with an LLM. Its skills plan
 work, groom the backlog, and implement batches of tasks, from branch to pull request.
@@ -17,7 +17,7 @@ claude plugin marketplace add RobotNerd/sdlc-llm
 ```
 
 ```bash
-claude plugin install sdlc-llm@sdlc-llm --scope user
+claude plugin install rnfab@rnfab --scope user
 ```
 
 The plugin has three options:
@@ -31,11 +31,11 @@ Claude Code asks for them when it installs the plugin. To list the options and s
 set, run:
 
 ```bash
-claude plugin configure sdlc-llm@sdlc-llm
+claude plugin configure rnfab@rnfab
 ```
 
 Each option shows `(required, set)` or `(required, not set)`. Inside a session,
-`/plugin configure sdlc-llm@sdlc-llm` does the same.
+`/plugin configure rnfab@rnfab` does the same.
 
 The plugin brings its own Kaneo, Kimai, and Outline MCP servers. The Kimai server signs in
 with OAuth. After setting `kimai_mcp_url`, run `/mcp` in a session and sign in to `kimai`. A repo
@@ -58,11 +58,11 @@ anything, the install catches up on its own.
 To bring the install to the latest `main` right away, run these two commands:
 
 ```bash
-claude plugin marketplace update sdlc-llm
+claude plugin marketplace update rnfab
 ```
 
 ```bash
-claude plugin update sdlc-llm@sdlc-llm --scope user
+claude plugin update rnfab@rnfab --scope user
 ```
 
 Then start a new session. A running session keeps the version it started with.
@@ -71,7 +71,7 @@ An update can add an option. Claude Code asks for options only at install, so th
 stays unset, and its MCP server fails to connect. After an update, list the options:
 
 ```bash
-claude plugin configure sdlc-llm@sdlc-llm
+claude plugin configure rnfab@rnfab
 ```
 
 Set each one marked `(required, not set)`. This command reads a JSON object of single-line
@@ -79,7 +79,7 @@ strings from stdin and saves it. Options left out keep their values. Replace the
 your own:
 
 ```bash
-echo '{"kimai_mcp_url": "https://kimai-mcp.example.com/mcp"}' | claude plugin configure sdlc-llm@sdlc-llm --values-stdin
+echo '{"kimai_mcp_url": "https://kimai-mcp.example.com/mcp"}' | claude plugin configure rnfab@rnfab --values-stdin
 ```
 
 ## Setup
@@ -134,9 +134,9 @@ The steps are manual.
 6. Add these lines to `.gitignore`:
 
    * `.env`
-   * `.sdlc/local/`
+   * `.rnfab/local/`
 
-7. Create `.sdlc/config.toml` in an editor, with this content. Replace the ids, the slug,
+7. Create `.rnfab/config.toml` in an editor, with this content. Replace the ids, the slug,
    and the URLs. Set the three commands to the repo's own test, lint, and format checks, or
    to `""` if it has none:
 
@@ -147,7 +147,7 @@ The steps are manual.
    test_command = "pytest"
    lint_command = "ruff check ."
    format_command = "ruff format --check ."
-   throwaway_test_dir = ".sdlc/local/throwaway-tests"
+   throwaway_test_dir = ".rnfab/local/throwaway-tests"
 
    [kaneo]
    project_id = "<project id>"
@@ -188,7 +188,7 @@ The steps are manual.
     tasks, or `No Kaneo tasks are in progress or needing review.`, and no error. Then send:
 
     ```text
-    /sdlc-llm:groom
+    /rnfab:groom
     ```
 
     A good result: the skill reads the board and proposes fixes, or says the backlog is
@@ -200,8 +200,9 @@ Everything unique to a project lives in its own repo. The skills read only these
 
 * `.env`: the Kaneo API key, the Kimai API token, and the notification tokens. Gitignored, and read only by
   scripts. `.env.example` lists the keys.
-* `.sdlc/config.toml`: the Kaneo project, the Outline collection, and repo settings such as
-  the branch prefix and the test, lint, and format commands.
+* `.rnfab/config.toml`: the Kaneo project, the Outline collection, and repo settings such as
+  the branch prefix and the test, lint, and format commands. A repo that still has
+  `.sdlc/config.toml` keeps working; see `docs/migrate-from-sdlc-llm.md` to move it.
 * `CLAUDE.md`: the project's rules and checks.
 * `docs/guidelines/`: the project's guideline docs. A skill reads only the one a step needs.
 
@@ -264,7 +265,7 @@ Then ask the `draw` skill to re-render the diagram from its source.
 | `lib/svg_theme.py` | script | Makes an exported diagram SVG follow the viewer's light or dark mode |
 | `lib/validate_draft.py` | script | Checks task drafts against the task format |
 
-The hooks do nothing in a repo without `.sdlc/config.toml`.
+The hooks do nothing in a repo without `.rnfab/config.toml` or the older `.sdlc/config.toml`.
 
 ## Time tracking
 
@@ -328,7 +329,7 @@ section, so the hook does nothing, and prints nothing, without one.
 
 ### The `[time_tracking]` section
 
-Add this to `.sdlc/config.toml`. All four keys are required. Replace the values:
+Add this to `.rnfab/config.toml`. All four keys are required. Replace the values:
 
 ```toml
 [time_tracking]
@@ -343,7 +344,7 @@ agent_user = "agent"
 * `activity_id`: the id of the activity entries are recorded on
 * `agent_user`: the Kimai user the token belongs to
 
-The running entry is kept in `.sdlc/local/time-entry.json`. When Kimai is unreachable or
+The running entry is kept in `.rnfab/local/time-entry.json`. When Kimai is unreachable or
 refuses the token, the hook prints a warning on stderr and the session goes on.
 
 ### Record your own time from an iPhone
@@ -359,7 +360,7 @@ under your user.
 1. Start planning:
 
    ```text
-   /sdlc-llm:plan Let a batch skip tasks that are already merged
+   /rnfab:plan Let a batch skip tasks that are already merged
    ```
 
 2. Answer each question in the Outline questions doc the skill links to, replacing its
@@ -380,7 +381,7 @@ under your user.
 5. Implement them, using the keys it listed:
 
    ```text
-   /sdlc-llm:work KEY-12 KEY-13 KEY-14
+   /rnfab:work KEY-12 KEY-13 KEY-14
    ```
 
 6. Review and merge the pull request on GitHub, then type:
@@ -396,7 +397,7 @@ under your user.
 1. Start a review:
 
    ```text
-   /sdlc-llm:groom
+   /rnfab:groom
    ```
 
 2. Answer with the numbers of the proposals to apply, and a choice where one is offered:
@@ -408,7 +409,7 @@ under your user.
 3. Start a batch with the tasks now at the top of To Do:
 
    ```text
-   /sdlc-llm:work KEY-15 KEY-16
+   /rnfab:work KEY-15 KEY-16
    ```
 
 ### Pick up after a break or a usage limit
@@ -424,7 +425,7 @@ under your user.
    command again. It resumes from the tasks' Kaneo status:
 
    ```text
-   /sdlc-llm:work KEY-12 KEY-13 KEY-14
+   /rnfab:work KEY-12 KEY-13 KEY-14
    ```
 
 4. If you merged the pull request while away, type:

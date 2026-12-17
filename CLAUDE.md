@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-sdlc-llm is a Claude Code plugin: skills that plan, track, and implement work for a solo
+rnfab is a Claude Code plugin: skills that plan, track, and implement work for a solo
 developer. Tasks live in Kaneo. Specs and reports live in Outline, in the
 `sdlc-llm` collection. This repo holds only code, tests, and config.
 
@@ -24,11 +24,11 @@ merge to `main` reaches it. Auto-update brings a merge in the background. To bri
 right away, run these, then start a new session:
 
 ```bash
-claude plugin marketplace update sdlc-llm
+claude plugin marketplace update rnfab
 ```
 
 ```bash
-claude plugin update sdlc-llm@sdlc-llm
+claude plugin update rnfab@rnfab
 ```
 
 A branch is tested in the sandbox, `~/dev/sdlc-sandbox`, from a scratch checkout at

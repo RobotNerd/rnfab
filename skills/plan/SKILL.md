@@ -7,7 +7,7 @@ model: opus
 
 # plan
 
-Interviews the developer, writes a spec when the work needs one, and creates the epic and its tasks in Kaneo. The Kaneo project and the Outline collection are in `.sdlc/config.toml`.
+Interviews the developer, writes a spec when the work needs one, and creates the epic and its tasks in Kaneo. The Kaneo project and the Outline collection are in `.rnfab/config.toml`.
 
 ## Hard rules
 
@@ -36,7 +36,7 @@ On "continue" or "approved", find the plan in progress in the collection's `spec
 3. **Draft.** Split the work into vertical slices, ordered so each comes after the slices it needs. A changed architecture gets a task that updates `docs/guidelines/architecture.md`. Write each task by `task-style.md`. Work the developer must do by hand becomes a manual task, written by the Manual template in `task-style.md`. A manual test makes a validation task, last, blocked by each task with one. Each Deferred item becomes a deferred task. Then run, with the draft as JSON on one line in single quotes, each `'` in it written as `\u0027`:
 
    ```bash
-   python3 ${CLAUDE_PLUGIN_ROOT}/lib/validate_draft.py --save .sdlc/local/<slug>-draft.json --json '<draft>'
+   python3 ${CLAUDE_PLUGIN_ROOT}/lib/validate_draft.py --save .rnfab/local/<slug>-draft.json --json '<draft>'
    ```
 
    Fix every error it prints, and run it again until it prints `{"ok": true}`.

@@ -7,7 +7,7 @@ model: sonnet
 
 # work
 
-Implements the given tasks in order, one subagent per task, and stops only on a real blocker. The Kaneo project and repo settings are in `.sdlc/config.toml`. The repo's rules are in `CLAUDE.md`, and its guidelines are in `docs/guidelines/`.
+Implements the given tasks in order, one subagent per task, and stops only on a real blocker. The Kaneo project and repo settings are in `.rnfab/config.toml`. The repo's rules are in `CLAUDE.md`, and its guidelines are in `docs/guidelines/`.
 
 ## Hard rules
 

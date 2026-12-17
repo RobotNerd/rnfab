@@ -17,7 +17,7 @@ def load_json(relative_path):
 def test_manifest_names_the_plugin_and_asks_for_the_server_urls():
     manifest = load_json(".claude-plugin/plugin.json")
 
-    assert manifest["name"] == "sdlc-llm"
+    assert manifest["name"] == "rnfab"
     assert set(manifest["userConfig"]) == {"kaneo_url", "kimai_mcp_url", "outline_url"}
     for option in manifest["userConfig"].values():
         assert {"type", "title", "description"} <= set(option)
@@ -54,7 +54,7 @@ def test_marketplace_lists_the_plugin_at_the_repo_root():
     marketplace = load_json(".claude-plugin/marketplace.json")
 
     entries = {entry["name"]: entry for entry in marketplace["plugins"]}
-    assert entries["sdlc-llm"]["source"] == "./"
+    assert entries["rnfab"]["source"] == "./"
     assert (ROOT / ".claude-plugin/plugin.json").exists()
 
 
@@ -106,3 +106,11 @@ def test_skill_is_short_with_valid_frontmatter(name):
 
 def test_only_the_v3_skills_exist():
     assert sorted(path.name for path in (ROOT / "skills").iterdir()) == ["draw", "groom", "plan", "work"]
+
+
+def test_migration_guide_has_the_reinstall_and_folder_move_steps():
+    guide = (ROOT / "docs/migrate-from-sdlc-llm.md").read_text()
+
+    assert "claude plugin install rnfab@rnfab" in guide
+    assert "git mv .sdlc .rnfab" in guide
+    assert guide.count("```bash") >= 2

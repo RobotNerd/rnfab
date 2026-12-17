@@ -1,7 +1,7 @@
 """Stop hook: notify with the state a turn ended in, unless a skill already notified.
 
 The plugin's hooks run in every project it's enabled in, so a project without
-.sdlc/config.toml is skipped silently. The hook never blocks the stop: it prints
+.rnfab/config.toml is skipped silently. The hook never blocks the stop: it prints
 nothing on stdout and always exits 0.
 
 A Stop that leaves background subagents or shell commands still running sends nothing; the stop after their
