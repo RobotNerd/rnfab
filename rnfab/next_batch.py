@@ -90,11 +90,14 @@ def describe(task, relations, final_statuses):
 
 
 def unblocked_within(members):
-    """Keep the members whose open blockers are all kept members, so the batch never waits on outside work."""
-    kept = list(members)
-    while True:
-        numbers = {item["number"] for item in kept}
-        remaining = [item for item in kept if item["blockers"] <= numbers]
-        if len(remaining) == len(kept):
-            return kept
-        kept = remaining
+    """Walk the members in board order, admitting each whose open blockers are all admitted before it.
+
+    The batch never waits on outside work or on a task later in it, and tasks in a blocker cycle are never admitted.
+    """
+    admitted = []
+    numbers = set()
+    for item in members:
+        if item["blockers"] <= numbers:
+            admitted.append(item)
+            numbers.add(item["number"])
+    return admitted

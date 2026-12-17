@@ -143,3 +143,26 @@ def test_picks_no_batch_when_no_to_do_task_is_ready(tmp_path, kaneo):
     result = run(tmp_path, kaneo(tasks, [relation("blocks", 1, 2)]))
     assert result["keys"] == []
     assert "no unblocked" in result["reason"]
+
+
+def test_skips_a_task_whose_blocker_comes_later_in_board_order(tmp_path, kaneo):
+    tasks = [make_task(1, status="in-review"), make_task(2), make_task(3), make_task(4)]
+    relations = [*(relation("subtask", 1, number) for number in (2, 3, 4)), relation("blocks", 3, 2)]
+    assert run(tmp_path, kaneo(tasks, relations)) == {"keys": ["EX-3", "EX-4"]}
+
+
+def test_never_picks_tasks_in_a_blocker_cycle(tmp_path, kaneo):
+    tasks = [make_task(1, status="in-review"), make_task(2), make_task(3), make_task(4)]
+    relations = [
+        *(relation("subtask", 1, number) for number in (2, 3, 4)),
+        relation("blocks", 2, 3),
+        relation("blocks", 3, 2),
+    ]
+    assert run(tmp_path, kaneo(tasks, relations)) == {"keys": ["EX-4"]}
+
+
+def test_picks_no_batch_when_only_a_blocker_cycle_is_left(tmp_path, kaneo):
+    tasks = [make_task(1), make_task(2)]
+    result = run(tmp_path, kaneo(tasks, [relation("blocks", 1, 2), relation("blocks", 2, 1)]))
+    assert result["keys"] == []
+    assert "no unblocked" in result["reason"]
