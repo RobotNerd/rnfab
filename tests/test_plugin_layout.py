@@ -104,6 +104,14 @@ def test_skills_use_only_declared_user_config_values():
         assert referenced <= declared, f"{skill.parent.name} references undeclared {referenced - declared}"
 
 
+def pinned_model(name, text):
+    """Return a problem naming the skill when its frontmatter has a model key."""
+    frontmatter = re.match(r"---\n(.*?)\n---\n", text, re.DOTALL).group(1)
+    if re.search(r"^model:", frontmatter, re.MULTILINE):
+        return f"skill {name} pins a model"
+    return None
+
+
 @pytest.mark.parametrize("name", ("draw", "groom", "plan", "work"))
 def test_skill_is_short_with_valid_frontmatter(name):
     text = (ROOT / f"skills/{name}/SKILL.md").read_text()
@@ -114,10 +122,40 @@ def test_skill_is_short_with_valid_frontmatter(name):
     assert fields["name"] == name
     assert 0 < len(fields["description"]) <= 1024
     assert len(text.splitlines()) < 60
+    assert not pinned_model(name, text)
 
 
 def test_only_the_v3_skills_exist():
-    assert sorted(path.name for path in (ROOT / "skills").iterdir()) == ["draw", "groom", "plan", "work"]
+    assert sorted(path.name for path in (ROOT / "skills").iterdir() if path.is_dir()) == [
+        "draw",
+        "groom",
+        "plan",
+        "work",
+    ]
+
+
+def test_a_skill_that_pins_a_model_fails_the_layout_check(tmp_path):
+    copy = tmp_path / "work.md"
+    copy.write_text((ROOT / "skills/work/SKILL.md").read_text().replace("\n---\n", "\nmodel: opus\n---\n", 1))
+
+    assert "work" in pinned_model("work", copy.read_text())
+
+
+def test_every_capability_has_an_entry_for_each_runtime():
+    rows = [
+        [cell.strip() for cell in line.strip("|").split("|")]
+        for line in (ROOT / "skills/capabilities.md").read_text().splitlines()
+        if line.startswith("| ") and not line.startswith("| Capability")
+    ]
+
+    assert len(rows) >= 5
+    for row in rows:
+        assert len(row) == 4 and all(row), f"capability row {row} has an empty cell"
+
+
+def test_claude_md_only_imports_agents_md():
+    assert (ROOT / "CLAUDE.md").read_text().strip() == "@AGENTS.md"
+    assert "## Rules" in (ROOT / "AGENTS.md").read_text()
 
 
 def test_migration_guide_has_the_reinstall_and_folder_move_steps():

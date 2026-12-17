@@ -164,3 +164,55 @@ The `plan`, `groom`, and `work` skills now change Kaneo with `rnfab kaneo`, not 
    ```text
    Bash(rnfab kaneo *)
    ```
+
+## Use AGENTS.md for a repo's rules
+
+The skills no longer pin a model or name Claude Code's tools. They name capabilities, mapped to each runtime's tools in `skills/capabilities.md`. Runtimes other than Claude Code read `AGENTS.md`, so a repo's rules move there. This is optional; a repo that keeps its rules in `CLAUDE.md` still works in Claude Code.
+
+1. In each repo, move the rules to `AGENTS.md`:
+
+   ```bash
+   git mv CLAUDE.md AGENTS.md
+   ```
+
+2. Leave `CLAUDE.md` with one line, which imports `AGENTS.md`:
+
+   ```bash
+   printf '@AGENTS.md\n' > CLAUDE.md
+   ```
+
+3. Commit both files.
+
+## Use the rnfab preflight command
+
+`rnfab preflight <keys>` checks that a batch can run unattended, before any branch exists. It needs the `gh` command on the path and signed in.
+
+1. Upgrade the command, as in the install steps above.
+
+2. Check that `gh` is signed in:
+
+   ```bash
+   gh auth status
+   ```
+
+3. Check that `.env` or the environment sets `KANEO_API_KEY` and `OUTLINE_API_KEY`, and that `.rnfab/config.toml` sets `url` under `[outline]`.
+
+4. Optionally, set the number of open agent pull requests that stops a batch. It defaults to 2, and an agent pull request is one whose branch starts with `branch_prefix`:
+
+   ```toml
+   open_pr_cap = 2
+   ```
+
+5. Run it for a task of the repo:
+
+   ```bash
+   rnfab preflight <project_slug>-1
+   ```
+
+   A passing run prints `{"ok": true}`. A failing run lists every failure and exits 1.
+
+6. If a repo's `.claude/settings.json` lists the skills' commands, add this entry:
+
+   ```text
+   Bash(rnfab preflight *)
+   ```

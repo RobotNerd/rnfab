@@ -4,7 +4,7 @@ How this plugin's skills are written. Based on Anthropic's [skill authoring best
 
 ## When to write a skill
 
-Only for repeated work with rules. When a plain request works as well, there's no skill: the repo's guidelines and `CLAUDE.md` carry the rules.
+Only for repeated work with rules. When a plain request works as well, there's no skill: the repo's guidelines and `AGENTS.md` carry the rules.
 
 ## Frontmatter
 
@@ -12,7 +12,7 @@ Only for repeated work with rules. When a plain request works as well, there's n
 * `description`: a trigger. It tells the agent when to invoke the skill, and nothing else. Third person. One short sentence on what the skill does, then when to use it, with the words a user would say to trigger it. Under 1,024 characters.
 * The `description` never says how the skill works inside: no steps, checks, or templates. Those belong in the body.
 * `allowed-tools`: the exact script commands the skill runs, such as `Bash(rnfab notify *)`.
-* `model`: the model the skill runs on. `opus` for judgment, such as planning and grooming; `sonnet` for following a fixed process, such as `work`.
+* No `model`. A skill doesn't pin a model; the layout test fails when one does.
 
 ## Size and shape
 
@@ -27,7 +27,7 @@ No background or rationale: Claude already knows the general concepts. Only add 
 
 ## Tools and scripts
 
-* Leave tool calls to Claude. Name an MCP tool only when Claude would otherwise pick the wrong one.
+* Leave tool calls to the agent. Name a capability from `skills/capabilities.md`, such as starting a child thread, never one runtime's tool. Add a row to that table, with an entry for each runtime, before a skill uses a new capability.
 * Show the exact command for a script, in its own code block, and what a passing run prints.
 * A script runs as one command, with nothing chained before or after it, so `allowed-tools` matches it.
 * Feedback loops are explicit: run the check, fix, re-run, and only continue when it passes.
@@ -57,7 +57,6 @@ No background or rationale: Claude already knows the general concepts. Only add 
 name: verb-object
 description: Does X for Y. Use when the developer asks to ..., or when ...
 allowed-tools: Bash(rnfab notify *)
-model: opus
 ---
 
 # verb-object

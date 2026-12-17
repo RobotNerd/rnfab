@@ -4,7 +4,7 @@ How rnfab is built, where new code goes, and the decisions behind it.
 
 ## What it is
 
-A Claude Code plugin for one developer: four skills that plan, groom, implement, and draw. Tasks live in Kaneo. Specs and questions docs live in Outline. Each project's repo holds its code, tests, config, and guideline docs.
+A plugin for one developer, with runtime-neutral skills: four skills that plan, groom, implement, and draw. Tasks live in Kaneo. Specs and questions docs live in Outline. Each project's repo holds its code, tests, config, and guideline docs.
 
 ## Components
 
@@ -24,6 +24,7 @@ A Claude Code plugin for one developer: four skills that plan, groom, implement,
 | `rnfab/board.py` (`rnfab board`) | Prints one line per open Kaneo task, so a skill reads the board without loading every description |
 | `rnfab/kaneo.py` (`rnfab kaneo`) | Reads and changes one Kaneo task by its key, with the `.env` API key, and prints JSON. It replaces the Kaneo MCP tools in skills, because the MCP sign-in expires |
 | `rnfab/notify.py` (`rnfab notify`) | Sends an ASK or STOP notification to Discord, with Telegram as the fallback |
+| `rnfab/preflight.py` (`rnfab preflight`) | Checks that a batch can run unattended, and prints every failure: the Kaneo, Outline, and `gh` sign-ins, the check commands, manual blockers, and the open agent pull request cap |
 | `rnfab/reference_check.py` (`rnfab reference-check`) | Fails, in CI, when a committed file cites a tracker item |
 | `rnfab/svg_theme.py` (`rnfab svg-theme`) | Makes an exported diagram SVG follow the viewer's light or dark mode |
 | `rnfab/status.py` (`rnfab status`) | Prints the in-progress and in-review tasks, for the SessionStart hook |
@@ -37,7 +38,7 @@ A project using the plugin keeps everything unique to it in its own repo. The sk
 
 * `.env`: the Kaneo API key, the notification tokens, and the Telegram chat id, which isn't a secret. Read only by scripts.
 * `.rnfab/config.toml`: the Kaneo project, the Outline collection, and repo settings such as the check commands.
-* `CLAUDE.md`: the project's rules and checks.
+* `AGENTS.md`: the project's rules and checks. `CLAUDE.md` imports it with `@AGENTS.md`.
 * `docs/guidelines/`: the project's guideline docs, with fixed file names.
 
 ## Where state lives
@@ -63,6 +64,7 @@ rnfab/                 the rnfab command: one module per subcommand, config, .en
 rnfab/backends/        notifiers and the Kaneo REST client
 mcp.json               Kaneo and Outline MCP servers
 skills/<name>/         SKILL.md
+skills/capabilities.md the capability table: each capability's tool in T3 Code, Claude Code, and Codex
 tests/                 command tests and fakes
 ```
 
@@ -81,6 +83,6 @@ Shared code lives only in `rnfab/`. `rnfab/cli.py` maps each subcommand to its m
 * **A real tracker, not files in the repo.** A markdown tracker needed a generator and hooks just to stay consistent, and its archives went stale.
 * **Short skills, scripts for exact work.** A skill states the goal, the hard rules, and when to stop, and leaves the tool calls to Claude. A step becomes a script only when it must be exact or cheap.
 * **A pull request per batch, merged by the developer.** `work` commits each task on one branch and opens one pull request. Skills never push to the default branch or merge.
-* **A subagent per task,** so the main session holds only short summaries and stays cheap.
+* **A child thread per task,** so the main session holds only short summaries and stays cheap.
 * **Diagrams render on the dev machine.** The `draw` skill runs a pinned `mcp-excalidraw-server` through `npx`, so concurrent sessions share no scene. This is the plugin's first dependency outside Python, and it needs Node 20 or later.
 * **Guidelines in each repo,** so each project can differ, and reading one is a cheap local read.

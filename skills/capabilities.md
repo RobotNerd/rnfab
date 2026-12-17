@@ -1,0 +1,19 @@
+# Capabilities
+
+Skills name what they need done, not a runtime's tool. This table maps each capability to the tool that does it in each runtime. A skill's `rnfab` commands run the same everywhere, through the run-a-command capability.
+
+| Capability | T3 Code | Claude Code | Codex |
+|------------|---------|-------------|-------|
+| Run a command | The shell tool | `Bash` | The shell tool |
+| Read and write Outline docs | The `outline` MCP tools | The `outline` MCP tools | The `outline` MCP tools, when the MCP server is configured |
+| Start a child thread | `delegate_task`, with `target` naming the provider and model, and `isolation: "worktree"` for its own worktree | `Agent` | `spawn_agent` |
+| Wait for a child thread's result | The `delegate_task` result, following its `next` | The `Agent` result, or its task notification | `wait`, after `spawn_agent` |
+| Open a pull request | `pull_request_create` | `gh pr create`, through `Bash` | `gh pr create`, through the shell tool |
+| Watch a pull request | `watch_pull_request` | Not available: poll with `gh pr checks` | Not available: poll with `gh pr checks` |
+| Load a skill | The skill tool | `Skill` | Reads `SKILL.md` from `.agents/skills` |
+
+## Where runtimes find files
+
+* Claude Code reads skills from the plugin, and `CLAUDE.md`, which imports `AGENTS.md`.
+* Codex reads skills from `.agents/skills` in the repo, `$HOME/.agents/skills`, and `/etc/codex/skills`. It reads `AGENTS.md`.
+* OpenCode reads skills from `.opencode/skills`, `.claude/skills`, and `.agents/skills`, and the same folders under the home config. It reads `AGENTS.md`.
