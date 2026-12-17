@@ -36,7 +36,7 @@ Use `ASK` for a question and `STOP` for anything else. Every `ASK` passes `--rep
 ## Batch
 
 Roles, the coder brief, and the merge rules are in `roles.md`; read it first.
-1. Run preflight, with the batch's keys, before any branch exists. On failure, stop with an ASK listing every failure.
+1. Run preflight, with the batch's keys, before any branch exists; if the batch branch already has an open pull request, go to the watch and fix steps in `close.md` instead. On failure, stop with an ASK listing every failure.
 
    ```bash
    rnfab preflight <key> [<key>...]
