@@ -24,6 +24,7 @@ A plugin for one developer, with runtime-neutral skills: four skills that plan, 
 | `rnfab/board.py` (`rnfab board`) | Prints one line per open Kaneo task, so a skill reads the board without loading every description |
 | `rnfab/digest.py` (`rnfab digest`) | Sends one notification of the pull requests merged in the last 24 hours, the tasks waiting on the developer, and the tasks in progress, or nothing when all are empty |
 | `rnfab/kaneo.py` (`rnfab kaneo`) | Reads and changes one Kaneo task by its key, with the `.env` API key, and prints JSON. It replaces the Kaneo MCP tools in skills, because the MCP sign-in expires |
+| `rnfab/next_batch.py` (`rnfab next-batch`) | Picks the next batch for a scheduled `work` run: the top unblocked, non-manual To Do tasks of one epic, or the top lone task, or none while a batch is building or the open agent pull request cap is reached |
 | `rnfab/notify.py` (`rnfab notify`) | Sends an ASK, DIGEST, DONE, or STOP notification to Discord, with Telegram as the fallback |
 | `rnfab/preflight.py` (`rnfab preflight`) | Checks that a batch can run unattended, and prints every failure: the Kaneo, Outline, and `gh` sign-ins, the check commands, manual blockers, and the open agent pull request cap |
 | `rnfab/reference_check.py` (`rnfab reference-check`) | Fails, in CI, when a committed file cites a tracker item |

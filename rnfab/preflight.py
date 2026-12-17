@@ -103,27 +103,39 @@ def check_outline(repo_root, config):
     return []
 
 
+class GitHubError(Exception):
+    pass
+
+
 def check_github(repo_root, config):
-    prefix = config.get("branch_prefix", "")
     cap = config.get("open_pr_cap", DEFAULT_OPEN_PR_CAP)
+    try:
+        count = count_agent_pull_requests(repo_root, config)
+    except GitHubError as error:
+        return [str(error)]
+    if count >= cap:
+        return [f"{count} of {cap} open agent pull requests; merge or close one before starting a batch"]
+    return []
+
+
+def count_agent_pull_requests(repo_root, config):
+    """Count the open pull requests whose branch starts with branch_prefix, after checking gh is signed in."""
+    prefix = config.get("branch_prefix", "")
     try:
         auth = run_gh(repo_root, ["auth", "status"])
         if auth.returncode != 0:
-            return [f"gh auth status failed: {auth.stderr.strip() or auth.stdout.strip()}"]
+            raise GitHubError(f"gh auth status failed: {auth.stderr.strip() or auth.stdout.strip()}")
         listing = run_gh(
             repo_root, ["pr", "list", "--state", "open", "--json", "headRefName", "--limit", str(PR_LIST_LIMIT)]
         )
         if listing.returncode != 0:
-            return [f"gh pr list failed: {listing.stderr.strip() or listing.stdout.strip()}"]
+            raise GitHubError(f"gh pr list failed: {listing.stderr.strip() or listing.stdout.strip()}")
         branches = [pull["headRefName"] for pull in json.loads(listing.stdout)]
-    except FileNotFoundError:
-        return ["gh isn't installed or isn't on the path, so gh auth status can't run"]
-    except ValueError:
-        return ["gh pr list printed output that isn't JSON"]
-    count = sum(1 for branch in branches if branch.startswith(prefix))
-    if count >= cap:
-        return [f"{count} of {cap} open agent pull requests; merge or close one before starting a batch"]
-    return []
+    except FileNotFoundError as error:
+        raise GitHubError("gh isn't installed or isn't on the path, so gh auth status can't run") from error
+    except ValueError as error:
+        raise GitHubError("gh pr list printed output that isn't JSON") from error
+    return sum(1 for branch in branches if branch.startswith(prefix))
 
 
 def run_gh(repo_root, arguments):

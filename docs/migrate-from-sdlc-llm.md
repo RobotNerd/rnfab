@@ -282,3 +282,21 @@ Bash(rnfab preflight *)
   ```bash
   gh auth status
   ```
+
+## Let a scheduled run start the next batch
+
+`work` now takes a tick: a run whose prompt says `tick`, such as `/rnfab:work tick, review with codex`. It runs `rnfab next-batch`, and starts a batch only when no task is In Progress, the open agent pull requests are under `open_pr_cap`, and a To Do task is ready. Otherwise it changes nothing and sends nothing. No config or label changes.
+
+1. Upgrade the command, as in the install steps above.
+
+2. Check it from the repo's root. It prints `{"keys": [...]}`, with an empty list and a reason when no batch would start:
+
+   ```bash
+   rnfab next-batch
+   ```
+
+3. If a repo's `.claude/settings.json` lists the skills' commands, add this entry:
+
+   ```text
+   Bash(rnfab next-batch)
+   ```
