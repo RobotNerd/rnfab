@@ -11,7 +11,8 @@ Skills name what they need done, not a runtime's tool. This table maps each capa
 | Wait for a child thread's result | The `delegate_task` result, following its `next` | The `Agent` result, or its task notification | `wait`, after `spawn_agent` |
 | Open a pull request | `pull_request_create` | `gh pr create`, through `Bash` | `gh pr create`, through the shell tool |
 | Link a pull request guide | The guide link from `write_pull_request_guides` | The pull request link | The pull request link |
-| Watch a pull request | `watch_pull_request` | Not available: poll with `gh pr checks` | Not available: poll with `gh pr checks` |
+| Watch a pull request | `watch_pull_request`, which wakes the thread on a failed check, a review comment, and the merge | Not available: when the developer next writes, check once with `gh pr checks` and `gh pr view --json state,comments,reviews` | Not available: when the developer next writes, check once with `gh pr checks` and `gh pr view --json state,comments,reviews` |
+| Read a failed check's log | `ci_logs` | `gh run view <run id> --log-failed`, through `Bash` | `gh run view <run id> --log-failed`, through the shell tool |
 | Load a skill | The skill tool | `Skill` | Reads `SKILL.md` from `.agents/skills` |
 
 ## Where runtimes find files

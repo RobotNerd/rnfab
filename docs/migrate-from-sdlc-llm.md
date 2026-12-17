@@ -271,3 +271,14 @@ Bash(rnfab preflight *)
 * With none named, `work` uses the first available provider other than the thread's own, and stops with an ASK when there is none.
 * A reviewer on the thread's own provider runs only when the request names it, and the pull request body says so.
 * Outside T3 Code, a reviewer on another provider can't run, and the pull request body says the cross-agent review didn't run.
+
+## Close merged pull requests without a message
+
+`work` now requests a pull request guide, sends DONE, and watches the pull request. In T3 Code, a failed check or a review comment starts a fix on the batch branch, and the merge runs the close steps: pull the default branch, delete the batch branch, and move the tasks, and an epic whose subtasks are all done, to done. Each task gets one comment with the pull request link, instead of a summary. No config or label changes.
+
+* In Claude Code and Codex, which can't watch a pull request, type `merged` after merging, as before.
+* The fix and close steps run `gh pr checks`, `gh pr view`, and `gh run view` outside T3 Code. Check that `gh` is signed in:
+
+  ```bash
+  gh auth status
+  ```

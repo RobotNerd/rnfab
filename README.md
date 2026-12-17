@@ -333,13 +333,14 @@ The hooks do nothing in a repo without `.rnfab/config.toml` or the older `.sdlc/
    /rnfab:work KEY-12 KEY-13 KEY-14
    ```
 
-6. Review and merge the pull request on GitHub, then type:
+6. Review and merge the pull request on GitHub. In T3 Code, the skill watches the pull
+   request: it fixes failed checks and review comments on the branch, and on the merge it
+   updates `main`, deletes the branch, and moves the tasks, and a finished epic, to done.
+   In other runtimes, type this after merging, to run the same steps:
 
    ```text
    merged
    ```
-
-   The skill updates `main`, deletes the branch, and moves the tasks to done.
 
 ### Groom the backlog
 

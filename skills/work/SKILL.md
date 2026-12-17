@@ -46,14 +46,10 @@ Roles, the coder brief, and the merge rules are in `roles.md`; read it first.
 3. Choose the roles, per `roles.md`, and record them in a comment on the batch's first task. A resumed batch reuses the recorded roles unless the request names others.
 4. Branch: `<branch_prefix><number of the first task>-<short slug>`. If it exists locally or on the remote, check it out. Otherwise fetch, then branch from the up-to-date default branch.
 5. Start a coder child thread, in its own worktree off the batch branch, with the brief in `roles.md`, all at once, for each remaining task whose blockers in the batch have all merged into the batch branch. A task with a commit already on the batch branch is merged, per `roles.md`: never start it again.
-6. As each coder finishes, check its commit exists, then merge its branch into the batch branch, by the merge rules in `roles.md`. Move the task to in-review with a comment: what changed, and any follow-up. On a blocker, stop. Start the tasks it unblocked.
+6. As each coder finishes, check its commit exists, then merge its branch into the batch branch, by the merge rules in `roles.md`. Move the task to in-review, with no comment; keep what changed and any follow-up for the pull request body. On a blocker, stop. Start the tasks it unblocked.
 7. After the last task, run the batch checks in `roles.md` on the batch branch, fixing until they pass, at most `quality_gate_attempts` times. Then run the review loop in `review.md` before the pull request opens.
-8. Push the branch and open one pull request (the open-a-pull-request capability), unless one is open. Its title says what the batch does; its body lists each task's key and title with a line on what changed, led by what `review.md` says. Then send DONE, with the guide from the link-a-pull-request-guide capability: `rnfab notify --skill work --kind DONE --text "<what the batch did>" --link "<PR url>" --guide-link "<guide url>"`, and stop. With an `important` finding still open after the loop, send the ASK in `review.md` instead.
+8. Push the branch, open one pull request, request its guide, send DONE, and watch it, as `close.md` says. With an `important` finding still open after the loop, send the ASK in `review.md` instead of DONE.
 
-## Merged
+## Watch and close
 
-When the developer says "merged":
-
-1. Check the pull request is merged. If not, stop.
-2. Check out the default branch, pull, delete the batch branch, and `git fetch --prune`.
-3. Move every task in the batch to done.
+Read `close.md` first. A failed check or a new review comment on the watched pull request starts a coder fix on the batch branch. The merge, or the developer saying "merged" on a runtime with no watch, runs its close steps: pull the default branch, delete the batch branch, move the tasks to done, and move an epic to done with its last open subtask.
