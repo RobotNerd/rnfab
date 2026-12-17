@@ -20,11 +20,9 @@ claude plugin marketplace add RobotNerd/rnfab
 claude plugin install rnfab@rnfab --scope user
 ```
 
-The plugin has three options:
+The plugin has two options:
 
 * `kaneo_url`: the Kaneo URL
-* `kimai_mcp_url`: the full URL of the Kimai MCP server, including its path, for example
-  `https://kimai-mcp.example.com/mcp`
 * `outline_url`: the Outline URL
 
 Claude Code asks for them when it installs the plugin. To list the options and see which are
@@ -37,9 +35,8 @@ claude plugin configure rnfab@rnfab
 Each option shows `(required, set)` or `(required, not set)`. Inside a session,
 `/plugin configure rnfab@rnfab` does the same.
 
-The plugin brings its own Kaneo, Kimai, and Outline MCP servers. The Kimai server signs in
-with OAuth. After setting `kimai_mcp_url`, run `/mcp` in a session and sign in to `kimai`. A repo
-needs no `mcp.json` or `.mcp.json` for them.
+The plugin brings its own Kaneo and Outline MCP servers. A repo needs no `mcp.json` or
+`.mcp.json` for them.
 
 Diagrams need Node 20 or later, because the `draw` skill runs `npx`. To check the version, run:
 
@@ -79,7 +76,7 @@ strings from stdin and saves it. Options left out keep their values. Replace the
 your own:
 
 ```bash
-echo '{"kimai_mcp_url": "https://kimai-mcp.example.com/mcp"}' | claude plugin configure rnfab@rnfab --values-stdin
+echo '{"outline_url": "https://outline.example.com"}' | claude plugin configure rnfab@rnfab --values-stdin
 ```
 
 ## Setup
@@ -124,7 +121,6 @@ The steps are manual.
 
    * `DISCORD_WEBHOOK_URL`
    * `KANEO_API_KEY`
-   * `KIMAI_API_TOKEN`
    * `OUTLINE_API_KEY`
    * `TELEGRAM_BOT_TOKEN`
    * `TELEGRAM_CHAT_ID`
@@ -198,7 +194,7 @@ The steps are manual.
 
 Everything unique to a project lives in its own repo. The skills read only these:
 
-* `.env`: the Kaneo API key, the Kimai API token, and the notification tokens. Gitignored, and read only by
+* `.env`: the Kaneo API key and the notification tokens. Gitignored, and read only by
   scripts. `.env.example` lists the keys.
 * `.rnfab/config.toml`: the Kaneo project, the Outline collection, and repo settings such as
   the branch prefix and the test, lint, and format commands. A repo that still has
@@ -257,7 +253,6 @@ Then ask the `draw` skill to re-render the diagram from its source.
 | Name | Kind | What it does |
 |------|------|--------------|
 | `hooks/session_start.py` | SessionStart hook | Prints the in-progress and in-review tasks, so a new session knows where things stand |
-| `hooks/time_track.py` | UserPromptSubmit, Stop, StopFailure, and SessionEnd hook | Records each turn's wall-clock time as a Kimai entry, when the repo has `[time_tracking]` |
 | `hooks/stop_notify.py` | Stop and StopFailure hook | Notifies with the session's state, including a usage limit and when it resets |
 | `lib/board.py` | script | Prints one line per open task: key, status, title, labels, open blockers, and id |
 | `lib/notify.py` | script | Sends a notification to Discord, with Telegram as the fallback |
@@ -266,92 +261,6 @@ Then ask the `draw` skill to re-render the diagram from its source.
 | `lib/validate_draft.py` | script | Checks task drafts against the task format |
 
 The hooks do nothing in a repo without `.rnfab/config.toml` or the older `.sdlc/config.toml`.
-
-## Time tracking
-
-The `hooks/time_track.py` hook records how long the agent works as Kimai time entries. A prompt
-starts an entry, and the end of the turn stops it. A repo opts in with a `[time_tracking]`
-section, so the hook does nothing, and prints nothing, without one.
-
-### Set up Kimai
-
-1. Run [Kimai](https://www.kimai.org) on a server, following its Docker docs, and serve it only
-   on your private network.
-2. Create two users: yourself, and `agent`.
-3. Create a team led by `agent`, with you as a member.
-4. Create a customer, a project for the repo, and an activity such as `Development`. Give the
-   team access to the project. Note the project's id and the activity's id.
-5. In the system settings, allow more than one active timesheet entry per user.
-6. Turn off rounding. Without this step, Kimai rounds entries to whole minutes, which overcounts
-   short agent turns. Kimai's config folder isn't in a volume, so a file written inside the
-   container is lost when the container is recreated. Keep the file on the host, beside
-   `docker-compose.yml`, and mount it. Create this file:
-
-   ```text
-   local.yaml
-   ```
-
-   ```yaml
-   kimai:
-       timesheet:
-           rounding:
-               default:
-                   days: ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday']
-                   begin: 0
-                   end: 0
-                   duration: 0
-                   mode: default
-   ```
-
-   Add this line to the Kimai service's `volumes` in `docker-compose.yml`:
-
-   ```yaml
-   - ./local.yaml:/opt/kimai/config/packages/local.yaml:ro
-   ```
-
-   Then recreate the container, beside `docker-compose.yml`:
-
-   ```bash
-   docker compose up -d
-   ```
-
-   Then reload the cache, in the Kimai container:
-
-   ```bash
-   bin/console kimai:reload --env=prod
-   ```
-
-7. Log in as `agent`, create an API token, and add it to the repo's `.env`:
-
-   ```text
-   KIMAI_API_TOKEN=<the token>
-   ```
-
-### The `[time_tracking]` section
-
-Add this to `.rnfab/config.toml`. All four keys are required. Replace the values:
-
-```toml
-[time_tracking]
-url = "https://kimai.example.com"
-project_id = 1
-activity_id = 1
-agent_user = "agent"
-```
-
-* `url`: the Kimai URL, with no trailing slash
-* `project_id`: the id of the repo's Kimai project
-* `activity_id`: the id of the activity entries are recorded on
-* `agent_user`: the Kimai user the token belongs to
-
-The running entry is kept in `.rnfab/local/time-entry.json`. When Kimai is unreachable or
-refuses the token, the hook prints a warning on stderr and the session goes on.
-
-### Record your own time from an iPhone
-
-Install an iPhone app such as Kimai Mobile or Timai from the App Store. Log in with the Kimai
-URL and your own API token, not the agent's. Entries you start there show beside the agent's,
-under your user.
 
 ## Workflows
 
@@ -500,5 +409,3 @@ python3 -m venv .venv
 ```bash
 .venv/bin/ruff format --check .
 ```
-
-`CLAUDE.md` says how to test a branch in the sandbox before merging it.

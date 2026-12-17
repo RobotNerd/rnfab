@@ -18,7 +18,7 @@ def test_manifest_names_the_plugin_and_asks_for_the_server_urls():
     manifest = load_json(".claude-plugin/plugin.json")
 
     assert manifest["name"] == "rnfab"
-    assert set(manifest["userConfig"]) == {"kaneo_url", "kimai_mcp_url", "outline_url"}
+    assert set(manifest["userConfig"]) == {"kaneo_url", "outline_url"}
     for option in manifest["userConfig"].values():
         assert {"type", "title", "description"} <= set(option)
         assert option["required"] is True
@@ -41,8 +41,7 @@ def test_mcp_servers_use_only_declared_user_config_values():
     declared = set(load_json(".claude-plugin/plugin.json")["userConfig"])
     servers = load_json("mcp.json")["mcpServers"]
 
-    assert servers["kimai"]["url"] == "${user_config.kimai_mcp_url}"
-    assert set(servers) == {"kaneo", "kimai", "outline"}
+    assert set(servers) == {"kaneo", "outline"}
     for name, server in servers.items():
         assert server["type"] == "http"
         referenced = set(USER_CONFIG_REF.findall(server["url"]))
@@ -76,6 +75,16 @@ def test_standard_directories_and_hooks_file_exist():
     for directory in ("skills", "lib/backends", "tests"):
         assert (ROOT / directory).is_dir(), f"{directory}/ is missing"
     assert "hooks" in load_json("hooks/hooks.json")
+
+
+def test_hooks_run_only_session_start_and_the_stop_notification():
+    hooks = load_json("hooks/hooks.json")["hooks"]
+
+    assert set(hooks) == {"SessionStart", "Stop", "StopFailure"}
+    for event in ("Stop", "StopFailure"):
+        commands = [hook["command"] for group in hooks[event] for hook in group["hooks"]]
+        assert len(commands) == 1
+        assert commands[0].endswith('hooks/stop_notify.py"')
 
 
 def test_no_project_mcp_file_at_the_root():

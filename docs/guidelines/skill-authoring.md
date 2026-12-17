@@ -48,7 +48,7 @@ No background or rationale: Claude already knows the general concepts. Only add 
 ## Checking a skill
 
 * `tests/test_plugin_layout.py` checks each skill's frontmatter and length.
-* A skill's behavior is checked by manual tests in the sandbox, per `testing.md`, and by use. A misbehavior seen in use becomes a fix and, where it can be, a manual test.
+* A skill's behavior is checked by the review loop against this doc, and by real use. There is no manual sandbox test. A misbehavior seen in use becomes a fix and, where it can be, a rule here.
 
 ## Template
 
