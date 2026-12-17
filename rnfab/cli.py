@@ -1,0 +1,32 @@
+"""The `rnfab` command: one entry point that runs each subcommand's module with the rest of the arguments."""
+
+import sys
+
+from rnfab import board, notify, reference_check, status, stop_notify, svg_theme, validate
+
+# Each module's `main` takes the arguments after the subcommand name, and returns the exit code.
+COMMANDS = {
+    "board": (board.main, "print the open Kaneo tasks, one line each"),
+    "notify": (notify.main, "send an ASK or STOP notification"),
+    "validate": (validate.main, "check task drafts against the task format"),
+    "reference-check": (lambda argv: reference_check.main(), "fail when a committed file cites a tracker item"),
+    "svg-theme": (svg_theme.main, "make an exported diagram SVG follow light and dark mode"),
+    "status": (lambda argv: status.main(), "print the in-progress and in-review tasks, as the session start hook does"),
+    "stop-notify": (stop_notify.main, "run the stop hook: notify with the state a turn ended in"),
+}
+USAGE = "usage: rnfab <command> [arguments]"
+
+
+def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    if not argv or argv[0] in ("-h", "--help"):
+        width = max(map(len, COMMANDS))
+        lines = [f"  {name.ljust(width)}  {summary}" for name, (_, summary) in COMMANDS.items()]
+        print(
+            "\n".join([USAGE, "", "commands:", *lines, "", "Run `rnfab <command> --help` for a command's arguments."])
+        )
+        return 0 if argv else 2
+    if argv[0] not in COMMANDS:
+        print(f"{USAGE}\nerror: unknown command {argv[0]!r}; commands: {', '.join(COMMANDS)}", file=sys.stderr)
+        return 2
+    return COMMANDS[argv[0]][0](argv[1:])

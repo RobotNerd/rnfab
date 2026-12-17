@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
-SCRIPT = ROOT / "lib/svg_theme.py"
+SCRIPT = [sys.executable, "-m", "rnfab", "svg-theme"]
 FIXTURE = ROOT / "tests/fixtures/render_export.svg"
 SVG_NAMESPACE = "{http://www.w3.org/2000/svg}"
 DARK_FILTER = "filter: invert(93%) hue-rotate(180deg)"
@@ -25,7 +25,7 @@ def diagram(tmp_path):
 
 
 def run_script(path):
-    return subprocess.run([sys.executable, str(SCRIPT), str(path)], capture_output=True, text=True, check=False)
+    return subprocess.run([*SCRIPT, str(path)], capture_output=True, text=True, check=False)
 
 
 def background_rectangles(root):

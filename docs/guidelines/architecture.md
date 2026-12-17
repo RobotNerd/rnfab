@@ -11,22 +11,24 @@ A Claude Code plugin for one developer: four skills that plan, groom, implement,
 | Component | Role |
 |-----------|------|
 | Skills (`skills/<name>/SKILL.md`) | Judgment. `plan` turns an idea into tasks, `groom` reviews the backlog, `work` implements a batch of tasks, and `draw` makes a diagram. Each states its goal, its hard rules, and when to stop. |
-| Scripts (`lib/`) | Work that must be exact, or would load a large payload into context. Stdlib Python. |
-| Notifiers (`lib/backends/`) | Discord and Telegram senders for `lib/notify.py`, behind the `Notifier` interface. |
-| Kaneo client (`lib/backends/kaneo.py`, `lib/backends/rest.py`) | Kaneo's REST API, for scripts. Skills use the Kaneo MCP tools instead. |
-| Hooks (`hooks/hooks.json`) | `hooks/session_start.py` runs on SessionStart, and puts the in-progress and in-review tasks in the session's context. `hooks/stop_notify.py` runs on Stop and StopFailure, and notifies with the session's state. |
+| The `rnfab` command (`rnfab/`) | Work that must be exact, or would load a large payload into context. A stdlib Python package, installed once per machine with `pipx` or `uv tool`, with one subcommand per job. |
+| Notifiers (`rnfab/backends/`) | Discord and Telegram senders for `rnfab notify`, behind the `Notifier` interface. |
+| Kaneo client (`rnfab/backends/kaneo.py`, `rnfab/backends/rest.py`) | Kaneo's REST API, for the command. Skills use the Kaneo MCP tools instead. |
+| Hooks (`hooks/hooks.json`) | `rnfab status` runs on SessionStart, and puts the in-progress and in-review tasks in the session's context. `rnfab stop-notify` runs on Stop and StopFailure, and notifies with the session's state. |
 | MCP config (`mcp.json`) | Declares the `kaneo` and `outline` MCP servers, each reached over HTTP, with URLs from the plugin's `userConfig`. The manifest names it, because a root `.mcp.json` would also load as the repo's own project MCP config. |
 
-### Scripts
+### Subcommands
 
-| Script | What it does |
+| Module | What it does |
 |--------|--------------|
-| `lib/board.py` | Prints one line per open Kaneo task, so a skill reads the board without loading every description |
-| `lib/notify.py` | Sends an ASK or STOP notification to Discord, with Telegram as the fallback |
-| `lib/reference_check.py` | Fails, in CI, when a committed file cites a tracker item |
-| `lib/svg_theme.py` | Makes an exported diagram SVG follow the viewer's light or dark mode |
-| `lib/transcript.py` | Reads a session transcript: its entries, usage-limit notes, and background subagents and shell commands still running. Shared by the hooks. |
-| `lib/validate_draft.py` | Checks task drafts against the task format |
+| `rnfab/board.py` (`rnfab board`) | Prints one line per open Kaneo task, so a skill reads the board without loading every description |
+| `rnfab/notify.py` (`rnfab notify`) | Sends an ASK or STOP notification to Discord, with Telegram as the fallback |
+| `rnfab/reference_check.py` (`rnfab reference-check`) | Fails, in CI, when a committed file cites a tracker item |
+| `rnfab/svg_theme.py` (`rnfab svg-theme`) | Makes an exported diagram SVG follow the viewer's light or dark mode |
+| `rnfab/status.py` (`rnfab status`) | Prints the in-progress and in-review tasks, for the SessionStart hook |
+| `rnfab/stop_notify.py` (`rnfab stop-notify`) | Notifies with the state a turn ended in, for the Stop hooks |
+| `rnfab/transcript.py` | Reads a session transcript: its entries, usage-limit notes, and background subagents and shell commands still running. Shared by the hooks. |
+| `rnfab/validate.py` (`rnfab validate`) | Checks task drafts against the task format |
 
 ## Per-repo files
 
@@ -56,20 +58,20 @@ Kaneo carries a batch's state between sessions: a new session resumes from the t
 docs/diagrams/         diagrams
 docs/guidelines/       guideline docs
 hooks/                 plugin hooks
-lib/                   scripts and shared code: config, .env loader
-lib/backends/          notifiers and the Kaneo REST client
+rnfab/                 the rnfab command: one module per subcommand, config, .env loader
+rnfab/backends/        notifiers and the Kaneo REST client
 mcp.json               Kaneo and Outline MCP servers
 skills/<name>/         SKILL.md
-tests/                 script tests and fakes
+tests/                 command tests and fakes
 ```
 
-Shared code lives only in `lib/`. A script finds `lib/` by a path relative to its own file.
+Shared code lives only in `rnfab/`. `rnfab/cli.py` maps each subcommand to its module's `main`. Skills, hooks, and CI call `rnfab <command>`, never a file path.
 
-## Script rules
+## Command rules
 
 * Python ≥ 3.11, standard library only.
 * JSON in (a file path or a `--json` argument), JSON out on stdout. Exit 0 on success. On failure, exit non-zero with a specific message on stderr.
-* Each script checks its own preconditions.
+* Each subcommand checks its own preconditions.
 * Idempotent where it can be: running it twice leaves the same state.
 
 ## Key decisions

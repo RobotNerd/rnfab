@@ -10,12 +10,8 @@ when there's none. A config problem is printed on stderr, with exit 2.
 import re
 import subprocess
 import sys
-from pathlib import Path
 
-PLUGIN_ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(PLUGIN_ROOT))
-
-from lib.config import ConfigError, find_repo_root, load_config, lookup
+from rnfab.config import ConfigError, find_repo_root, load_config, lookup
 
 LEGACY_PREFIXES = ("EPIC", "SPEC", "TASK")
 
@@ -59,7 +55,3 @@ def text_lines(path):
     if b"\0" in data:
         return []
     return data.decode(errors="replace").splitlines()
-
-
-if __name__ == "__main__":
-    sys.exit(main())

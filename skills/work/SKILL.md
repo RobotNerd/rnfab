@@ -1,7 +1,7 @@
 ---
 name: work
 description: Implements a batch of Kaneo To Do tasks on one branch and opens one pull request for it. Use when the developer asks to work, implement, build, or do one or more tasks by key, to start or resume a batch, or says "merged" after merging a batch's pull request.
-allowed-tools: Bash(python3 ${CLAUDE_PLUGIN_ROOT}/lib/board.py*), Bash(python3 ${CLAUDE_PLUGIN_ROOT}/lib/notify.py *)
+allowed-tools: Bash(rnfab board*), Bash(rnfab notify *)
 model: sonnet
 ---
 
@@ -15,14 +15,14 @@ Implements the given tasks in order, one subagent per task, and stops only on a 
 - Each task is implemented in a fresh subagent with `model: sonnet`. Keep only its summary; don't read its diff into this session.
 - Kaneo is the batch's state. Read it before acting, so a new session resumes where the last one stopped.
 - A flaky test fails and then passes, or the reverse, with no code change between runs. Rewrite one the task wrote or changed to be deterministic before the pull request opens. For one the task didn't touch, or when the right fix is unclear, stop and ask the developer. Never rerun it until green, skip it, or loosen it, and add no extra suite runs to find flaky tests.
-- Read the board only with `python3 ${CLAUDE_PLUGIN_ROOT}/lib/board.py`. It prints one line per open task: key, status, title, labels, open blockers, and id.
+- Read the board only with `rnfab board`. It prints one line per open task: key, status, title, labels, open blockers, and id.
 
 ## Stop
 
 To stop, run the notify script, then say what you need, and end your turn:
 
 ```bash
-python3 ${CLAUDE_PLUGIN_ROOT}/lib/notify.py --skill work --kind <ASK or STOP> --task <key> --text "<what's needed>" --link "<task or PR url>"
+rnfab notify --skill work --kind <ASK or STOP> --task <key> --text "<what's needed>" --link "<task or PR url>"
 ```
 
 Use `ASK` for a question and `STOP` for anything else. Stop when:

@@ -8,7 +8,7 @@
       "Bash(.venv/bin/ruff check . *)",
       "Bash(.venv/bin/ruff format --check .)",
       "Bash(.venv/bin/ruff format --check . *)",
-      "Bash(python3 */lib/notify.py *)",
+      "Bash(rnfab notify *)",
       "mcp__plugin_rnfab_kaneo__attach_label_to_task",
       "mcp__plugin_rnfab_kaneo__create_task",
       "mcp__plugin_rnfab_kaneo__create_task_comment",

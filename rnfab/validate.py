@@ -31,7 +31,6 @@ Judgment checks, such as whether a criterion is objective, are left to the skill
 import argparse
 import json
 import re
-import sys
 from pathlib import Path
 
 TASK_SECTIONS = ("Description", "Acceptance criteria", "Testing strategy", "Notes")
@@ -229,7 +228,3 @@ def cycle_errors(tasks):
         members = [item.get("id") for item in tasks if item.get("id") in component]
         errors.append(f"{members[0]}: cycle: {', '.join(members)} block each other")
     return errors
-
-
-if __name__ == "__main__":
-    sys.exit(main())

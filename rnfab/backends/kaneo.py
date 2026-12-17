@@ -1,6 +1,6 @@
 """Kaneo through its REST API. The skills use the Kaneo MCP tools instead."""
 
-from lib.backends.rest import RestClient
+from rnfab.backends.rest import RestClient
 
 # The most the API returns in one page.
 TASK_PAGE_SIZE = 100

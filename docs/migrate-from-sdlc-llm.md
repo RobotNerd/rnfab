@@ -94,3 +94,43 @@ The plugin no longer tracks time in Kimai. It has no time-tracking hook, no `kim
    ```
 
 4. Sign out of the `kimai` MCP server if you signed in to it. The plugin no longer starts it.
+
+## Install the rnfab command
+
+The skills and hooks now call an `rnfab` command, not scripts inside the plugin. Install it once per machine, from the GitHub repo. It needs Python 3.11 or later.
+
+1. Install it with `pipx`:
+
+   ```bash
+   pipx install git+https://github.com/RobotNerd/rnfab
+   ```
+
+   With `uv`, run this instead:
+
+   ```bash
+   uv tool install git+https://github.com/RobotNerd/rnfab
+   ```
+
+2. Check that it is on the path:
+
+   ```bash
+   rnfab --help
+   ```
+
+3. After each plugin update, upgrade the command too:
+
+   ```bash
+   pipx upgrade rnfab
+   ```
+
+4. In each repo, check that the command reads the config:
+
+   ```bash
+   rnfab status
+   ```
+
+5. If a repo's `.claude/settings.json` allows `python3 */lib/notify.py *`, replace it with this entry:
+
+   ```text
+   Bash(rnfab notify *)
+   ```

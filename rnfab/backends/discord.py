@@ -1,7 +1,7 @@
 """Send a notification through a Discord incoming webhook."""
 
-from lib.backends.http_post import post_json
-from lib.backends.interfaces import Notifier
+from rnfab.backends.http_post import post_json
+from rnfab.backends.interfaces import Notifier
 
 # Discord's SUPPRESS_EMBEDS message flag, which turns off link previews.
 SUPPRESS_EMBEDS = 1 << 2

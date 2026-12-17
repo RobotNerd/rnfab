@@ -9,13 +9,15 @@ description = "Claude Code plugin for a solo, LLM-driven SDLC on Kaneo and Outli
 requires-python = ">=3.11"
 dependencies = []
 
-# The dev dependencies are the test runner and the linter. The plugin's scripts use only the standard library.
+# The dev dependencies are the test runner and the linter. The rnfab command uses only the standard library.
 [project.optional-dependencies]
 dev = ["pytest", "ruff"]
 
-# The scripts are loaded by path, not installed as a package.
+[project.scripts]
+rnfab = "rnfab.cli:main"
+
 [tool.setuptools]
-packages = []
+packages = ["rnfab", "rnfab.backends"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -29,11 +31,3 @@ target-version = "py311"
 select = ["B", "BLE", "C4", "E", "F", "I", "PLW", "RUF", "UP", "W"]
 # Notification text says "3×" for a repeat count.
 allowed-confusables = ["×"]
-
-[tool.ruff.lint.per-file-ignores]
-# Scripts run by path put the plugin root on sys.path before importing from lib.
-"hooks/session_start.py" = ["E402"]
-"hooks/stop_notify.py" = ["E402"]
-"lib/board.py" = ["E402"]
-"lib/notify.py" = ["E402"]
-"lib/reference_check.py" = ["E402"]

@@ -8,16 +8,13 @@ import argparse
 import json
 import sys
 import time
-from pathlib import Path
+from importlib.metadata import PackageNotFoundError, version
 
-PLUGIN_ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(PLUGIN_ROOT))
-
-from lib.backends.discord import DiscordNotifier
-from lib.backends.interfaces import NotifierError
-from lib.backends.telegram import DEFAULT_API_URL, TelegramNotifier
-from lib.config import ConfigError, find_repo_root, load_config
-from lib.env import EnvError, load_env, require_secret
+from rnfab.backends.discord import DiscordNotifier
+from rnfab.backends.interfaces import NotifierError
+from rnfab.backends.telegram import DEFAULT_API_URL, TelegramNotifier
+from rnfab.config import ConfigError, find_repo_root, load_config
+from rnfab.env import EnvError, load_env, require_secret
 
 KINDS = ("ASK", "STOP")
 # The Stop hook skips its own message while this exists.
@@ -99,7 +96,7 @@ def channels_in_order(settings):
 def build_notifier(channel, repo_root):
     env_path = repo_root / ".env"
     secrets = load_env(env_path)
-    user_agent = f"rnfab-notify/{plugin_version()}"
+    user_agent = f"rnfab-notify/{package_version()}"
     channel_type = channel.get("type")
     if channel_type == "discord":
         return DiscordNotifier(require_secret(secrets, "DISCORD_WEBHOOK_URL", env_path), user_agent)
@@ -118,10 +115,10 @@ def build_notifier(channel, repo_root):
     raise NotifyError(f"unknown notify.channels type {channel_type!r}; known types: discord, telegram")
 
 
-def plugin_version():
+def package_version():
     try:
-        return json.loads((PLUGIN_ROOT / ".claude-plugin/plugin.json").read_text())["version"]
-    except (OSError, KeyError, ValueError):
+        return version("rnfab")
+    except PackageNotFoundError:
         return "unknown"
 
 
@@ -129,7 +126,3 @@ def write_marker(repo_root):
     marker = repo_root / MARKER_PATH
     marker.parent.mkdir(parents=True, exist_ok=True)
     marker.write_text(json.dumps({"sent_at": time.time()}))
-
-
-if __name__ == "__main__":
-    sys.exit(main())

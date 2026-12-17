@@ -3,8 +3,8 @@
 import html
 import re
 
-from lib.backends.http_post import post_json
-from lib.backends.interfaces import Notifier, NotifierError
+from rnfab.backends.http_post import post_json
+from rnfab.backends.interfaces import Notifier, NotifierError
 
 DEFAULT_API_URL = "https://api.telegram.org"
 MARKDOWN_LINK = re.compile(r"\[([^\]]+)\]\((https?://[^)\s]+)\)")

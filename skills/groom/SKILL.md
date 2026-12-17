@@ -1,7 +1,7 @@
 ---
 name: groom
 description: Reviews the project's Kaneo backlog and proposes fixes. Use when the developer asks to groom, refine, tidy, triage, or review the backlog, to find blocked, stale, or under-specified tasks, or to check what's ready to work on.
-allowed-tools: Bash(python3 ${CLAUDE_PLUGIN_ROOT}/lib/board.py*), Bash(python3 ${CLAUDE_PLUGIN_ROOT}/lib/notify.py *), Bash(python3 ${CLAUDE_PLUGIN_ROOT}/lib/validate_draft.py *)
+allowed-tools: Bash(rnfab board*), Bash(rnfab notify *), Bash(rnfab validate *)
 model: opus
 ---
 
@@ -20,7 +20,7 @@ Reviews the open tasks, proposes changes in one numbered list, and makes only th
 To stop, run the notify script, then say what you need, and end your turn:
 
 ```bash
-python3 ${CLAUDE_PLUGIN_ROOT}/lib/notify.py --skill groom --kind <ASK or STOP> --text "<what's needed>"
+rnfab notify --skill groom --kind <ASK or STOP> --text "<what's needed>"
 ```
 
 ## Review
@@ -28,7 +28,7 @@ python3 ${CLAUDE_PLUGIN_ROOT}/lib/notify.py --skill groom --kind <ASK or STOP> -
 Read the board with the board script, never with the Kaneo board tool. It prints one line per open task, in board order: key, status, title, labels, open blockers, and id.
 
 ```bash
-python3 ${CLAUDE_PLUGIN_ROOT}/lib/board.py
+rnfab board
 ```
 
 Then read each to-do and Planned task, and its comments, by id. Then find:
@@ -39,7 +39,7 @@ Then read each to-do and Planned task, and its comments, by id. Then find:
 5. **Under-specified tasks:** run the draft validator once on every to-do and Planned task, then read each against `task-style.md`'s judgment rules. A `needs-refinement` comment is open unless a later comment starts with `refined`. Choices: refine it now, or leave it flagged. Pass the draft as JSON on one line in single quotes, each `'` in it written as `\u0027`:
 
    ```bash
-   python3 ${CLAUDE_PLUGIN_ROOT}/lib/validate_draft.py --json '<draft>'
+   rnfab validate --json '<draft>'
    ```
 
 6. **Ready tasks:** a Planned task that isn't under-specified, deferred, or an epic. Propose moving it to the end of To Do.

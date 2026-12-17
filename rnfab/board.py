@@ -8,15 +8,11 @@ column or archived. Exits 1 with the reason on stderr when the board can't be re
 import argparse
 import sys
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
 
-PLUGIN_ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(PLUGIN_ROOT))
-
-from lib.backends.kaneo import KaneoApi
-from lib.backends.rest import RestError
-from lib.config import ConfigError, find_repo_root, load_config
-from lib.env import EnvError, load_env, require_secret
+from rnfab.backends.kaneo import KaneoApi
+from rnfab.backends.rest import RestError
+from rnfab.config import ConfigError, find_repo_root, load_config
+from rnfab.env import EnvError, load_env, require_secret
 
 ARCHIVED = "archived"
 # Kaneo has no bulk relations call, so each open task costs one request. These run in parallel.
@@ -124,7 +120,3 @@ def is_open(related_task):
 
 def task_key(slug, number):
     return f"{slug}-{number}" if slug else f"#{number}"
-
-
-if __name__ == "__main__":
-    sys.exit(main())

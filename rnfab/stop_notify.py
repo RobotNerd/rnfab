@@ -23,13 +23,10 @@ from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-PLUGIN_ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(PLUGIN_ROOT))
-
-from lib.backends.telegram import MARKDOWN_LINK
-from lib.config import ConfigError, find_repo_root, load_config
-from lib.notify import MARKER_PATH, notify, parse_arguments
-from lib.transcript import (
+from rnfab.backends.telegram import MARKDOWN_LINK
+from rnfab.config import ConfigError, find_repo_root, load_config
+from rnfab.notify import MARKER_PATH, notify, parse_arguments
+from rnfab.transcript import (
     running_background_work,
     transcript_entries,
     turn_started_by_finished_subagents,
@@ -49,9 +46,10 @@ RERUN_POLL_SECONDS = 0.1
 SENTENCE_END = re.compile(r"(?<=[.!?])\s")
 
 
-def main(argv):
-    if argv[1:2] == [AFTER_USAGE_LIMIT]:
-        return send_after_usage_limit(json.loads(argv[2]))
+def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == [AFTER_USAGE_LIMIT]:
+        return send_after_usage_limit(json.loads(argv[1]))
     try:
         stop_input = json.load(sys.stdin)
         repo_root = find_repo_root(stop_input.get("cwd"))
@@ -101,7 +99,7 @@ def hand_off(repo_root, stop_input):
         "transcript_length": len(transcript_entries(stop_input.get("transcript_path"))),
     }
     subprocess.Popen(
-        [sys.executable, __file__, AFTER_USAGE_LIMIT, json.dumps(handoff)],
+        [sys.executable, "-m", "rnfab", "stop-notify", AFTER_USAGE_LIMIT, json.dumps(handoff)],
         start_new_session=True,
         stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
@@ -176,7 +174,3 @@ def send_text(repo_root, text):
 
 def warn(error):
     print(f"warning: stop notification not sent: {type(error).__name__}: {error}", file=sys.stderr)
-
-
-if __name__ == "__main__":
-    sys.exit(main(sys.argv))

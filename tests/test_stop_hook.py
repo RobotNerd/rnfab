@@ -12,7 +12,7 @@ import pytest
 from notify_fakes import MARKER, fake_environment, make_repo
 
 ROOT = Path(__file__).resolve().parent.parent
-HOOK = ROOT / "hooks/stop_notify.py"
+HOOK = [sys.executable, "-m", "rnfab", "stop-notify"]
 
 
 LINKED_REPLY = (
@@ -33,7 +33,7 @@ def run_hook(repo, discord, stop_hook_active=False, **fields):
         **fields,
     }
     return subprocess.run(
-        [sys.executable, str(HOOK)],
+        HOOK,
         capture_output=True,
         check=False,
         cwd=ROOT,
@@ -148,13 +148,13 @@ def test_nothing_happens_when_the_project_has_no_config(tmp_path, servers):
     assert discord.requests == []
 
 
-def test_hooks_file_runs_the_hook_on_stop_and_stop_failure_from_the_plugin_root():
+def test_hooks_file_runs_the_hook_on_stop_and_stop_failure_():
     hooks = json.loads((ROOT / "hooks/hooks.json").read_text())["hooks"]
 
     for event in ("Stop", "StopFailure"):
         commands = [hook["command"] for entry in hooks[event] for hook in entry["hooks"]]
 
-        assert 'python3 "${CLAUDE_PLUGIN_ROOT}/hooks/stop_notify.py"' in commands
+        assert "rnfab stop-notify" in commands
 
 
 def test_a_usage_limit_stop_failure_gives_the_reset_time(tmp_path, servers):

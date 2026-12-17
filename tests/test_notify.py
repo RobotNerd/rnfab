@@ -8,12 +8,12 @@ from pathlib import Path
 from notify_fakes import FAKE_TOKEN, MARKER, fake_environment, make_repo
 
 ROOT = Path(__file__).resolve().parent.parent
-NOTIFY = ROOT / "lib/notify.py"
+NOTIFY = [sys.executable, "-m", "rnfab", "notify"]
 LINK = "https://kaneo.example.com/task?id=12&view=full"
 
 
 def run_notify(repo, discord, *arguments, chat_id="4242"):
-    command = [sys.executable, str(NOTIFY), "--project", "rnfab", "--skill", "implement-task", "--kind", "STOP"]
+    command = [*NOTIFY, "--project", "rnfab", "--skill", "implement-task", "--kind", "STOP"]
     return subprocess.run(
         [*command, *arguments],
         capture_output=True,

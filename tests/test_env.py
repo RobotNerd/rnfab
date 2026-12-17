@@ -2,7 +2,7 @@
 
 import pytest
 
-from lib.env import EnvError, load_env, require_secret
+from rnfab.env import EnvError, load_env, require_secret
 
 FAKE_SECRET = "fake-secret-a1b2c3"
 
