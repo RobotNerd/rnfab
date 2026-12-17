@@ -31,24 +31,6 @@ claude plugin marketplace update rnfab
 claude plugin update rnfab@rnfab
 ```
 
-A branch is tested in the sandbox, `~/dev/sdlc-sandbox`, from a scratch checkout at
-`~/dev/sdlc-llm-review`. Create the checkout once:
-
-```bash
-git -C ~/dev/sdlc-llm worktree add --detach ~/dev/sdlc-llm-review
-```
-
-Before each test, set `BRANCH` to the branch under test, then move the checkout to it and
-start the sandbox session:
-
-```bash
-git -C ~/dev/sdlc-llm-review fetch && git -C ~/dev/sdlc-llm-review checkout --detach "origin/$BRANCH"
-```
-
-```bash
-cd ~/dev/sdlc-sandbox && claude --plugin-dir ~/dev/sdlc-llm-review
-```
-
 ## Guidelines
 
 The guideline docs live in `docs/guidelines/`. Read the one a step needs, when it needs it:

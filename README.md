@@ -500,5 +500,3 @@ python3 -m venv .venv
 ```bash
 .venv/bin/ruff format --check .
 ```
-
-`CLAUDE.md` says how to test a branch in the sandbox before merging it.

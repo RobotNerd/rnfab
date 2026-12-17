@@ -41,7 +41,7 @@ A manual test is the spec for the automated test that later replaces it.
 5. **Check lasting results, not wording.** Agent output varies from run to run, so check the files, commits and tracker state it leaves behind. When the behavior is a question or a stop, check that it happens and what it's about, not its exact phrasing.
 6. **Check that the test survives a rewrite.** Ask: if the implementation were rewritten without changing what the user sees, would this test still pass? If not, it's a unit test.
 7. **Cover failure paths too.** Test the happy path, plus every refusal, stop or error that the acceptance criteria describe.
-8. **Keep tests independent.** Each test sets up its own state, and tests can run in any order. For manual tests, reset the sandbox between tests.
+8. **Keep tests independent.** Each test sets up its own state, and tests can run in any order. For manual tests, reset the test environment between tests.
 9. **Keep tests short.** Under about 10 steps. Split anything longer.
 10. **Name the behavior in the title.** Manual tests use "<condition> → <outcome>". Automated tests use `test_<outcome>_when_<condition>`.
 11. **Manual and automated tests follow the same rules.**
@@ -133,5 +133,5 @@ A batch runs to completion without the developer, unless something goes wrong.
 ## Testing skills
 
 * A skill's structure is checked automatically: `tests/test_plugin_layout.py` checks its frontmatter and length.
-* A skill's behavior is a live session against the real Kaneo and Outline, so it's checked by manual tests in the sandbox, and by use.
-* A misbehavior seen in use becomes a fix, and a manual test when one can catch it again.
+* A skill's behavior is a live session against the real Kaneo and Outline. A skill change gets no manual sandbox test. The review loop checks it against `skill-authoring.md`, and real use checks it after merge.
+* A misbehavior seen in use becomes a fix, and a rule in `skill-authoring.md` when one can catch it again.
