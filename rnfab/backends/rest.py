@@ -15,6 +15,10 @@ USER_AGENT = "rnfab"
 class RestError(Exception):
     """A request failed. The text names the service and the step, and never holds the API key."""
 
+    def __init__(self, message, status=None):
+        super().__init__(message)
+        self.status = status
+
 
 class RestClient:
     def __init__(self, service, base_url, api_key):
@@ -42,7 +46,8 @@ class RestClient:
                 raw = response.read()
         except urllib.error.HTTPError as error:
             reason = error.read().decode(errors="replace").strip()[:MAX_ERROR_TEXT]
-            raise RestError(f"{self.service}: {step}: HTTP {error.code}{': ' + reason if reason else ''}") from None
+            message = f"{self.service}: {step}: HTTP {error.code}{': ' + reason if reason else ''}"
+            raise RestError(message, error.code) from None
         except (urllib.error.URLError, OSError) as error:
             reason = getattr(error, "reason", error)
             raise RestError(f"{self.service}: {step}: can't connect ({reason})") from None

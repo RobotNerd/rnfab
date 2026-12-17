@@ -55,7 +55,8 @@ Each option shows `(required, set)` or `(required, not set)`. Inside a session,
 `/plugin configure rnfab@rnfab` does the same.
 
 The plugin brings its own Kaneo and Outline MCP servers. A repo needs no `mcp.json` or
-`.mcp.json` for them.
+`.mcp.json` for them. The skills change Kaneo only with `rnfab kaneo`, which uses the API key in
+`.env`, so an expired MCP sign-in doesn't stop them. The Kaneo MCP server stays for your own requests.
 
 Diagrams need Node 20 or later, because the `draw` skill runs `npx`. To check the version, run:
 
@@ -86,6 +87,15 @@ Then upgrade the command, so it matches the plugin:
 ```bash
 pipx upgrade rnfab
 ```
+
+With `uv`, run this instead:
+
+```bash
+uv tool upgrade rnfab
+```
+
+If `pipx` isn't available, `uv tool install` is the fallback: run the install command from the
+Install steps again.
 
 Then start a new session. A running session keeps the version it started with.
 
@@ -280,6 +290,7 @@ Then ask the `draw` skill to re-render the diagram from its source.
 | `rnfab status` | SessionStart hook | Prints the in-progress and in-review tasks, so a new session knows where things stand |
 | `rnfab stop-notify` | Stop and StopFailure hook | Notifies with the session's state, including a usage limit and when it resets |
 | `rnfab board` | command | Prints one line per open task: key, status, title, labels, open blockers, and id |
+| `rnfab kaneo` | command | Reads and changes Kaneo tasks by key, with the `.env` API key, and prints JSON: `get`, `set-status`, `comment`, `label`, `relate`, `create`, `position`, and `describe` |
 | `rnfab notify` | command | Sends a notification to Discord, with Telegram as the fallback |
 | `rnfab reference-check` | command, CI | Fails when a committed file cites a tracker item |
 | `rnfab svg-theme` | command | Makes an exported diagram SVG follow the viewer's light or dark mode |

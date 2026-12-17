@@ -13,7 +13,7 @@ A Claude Code plugin for one developer: four skills that plan, groom, implement,
 | Skills (`skills/<name>/SKILL.md`) | Judgment. `plan` turns an idea into tasks, `groom` reviews the backlog, `work` implements a batch of tasks, and `draw` makes a diagram. Each states its goal, its hard rules, and when to stop. |
 | The `rnfab` command (`rnfab/`) | Work that must be exact, or would load a large payload into context. A stdlib Python package, installed once per machine with `pipx` or `uv tool`, with one subcommand per job. |
 | Notifiers (`rnfab/backends/`) | Discord and Telegram senders for `rnfab notify`, behind the `Notifier` interface. |
-| Kaneo client (`rnfab/backends/kaneo.py`, `rnfab/backends/rest.py`) | Kaneo's REST API, for the command. Skills use the Kaneo MCP tools instead. |
+| Kaneo client (`rnfab/backends/kaneo.py`, `rnfab/backends/rest.py`) | Kaneo's REST API, for `rnfab kaneo` and `rnfab board`. Skills change Kaneo only through these commands. |
 | Hooks (`hooks/hooks.json`) | `rnfab status` runs on SessionStart, and puts the in-progress and in-review tasks in the session's context. `rnfab stop-notify` runs on Stop and StopFailure, and notifies with the session's state. |
 | MCP config (`mcp.json`) | Declares the `kaneo` and `outline` MCP servers, each reached over HTTP, with URLs from the plugin's `userConfig`. The manifest names it, because a root `.mcp.json` would also load as the repo's own project MCP config. |
 
@@ -22,6 +22,7 @@ A Claude Code plugin for one developer: four skills that plan, groom, implement,
 | Module | What it does |
 |--------|--------------|
 | `rnfab/board.py` (`rnfab board`) | Prints one line per open Kaneo task, so a skill reads the board without loading every description |
+| `rnfab/kaneo.py` (`rnfab kaneo`) | Reads and changes one Kaneo task by its key, with the `.env` API key, and prints JSON. It replaces the Kaneo MCP tools in skills, because the MCP sign-in expires |
 | `rnfab/notify.py` (`rnfab notify`) | Sends an ASK or STOP notification to Discord, with Telegram as the fallback |
 | `rnfab/reference_check.py` (`rnfab reference-check`) | Fails, in CI, when a committed file cites a tracker item |
 | `rnfab/svg_theme.py` (`rnfab svg-theme`) | Makes an exported diagram SVG follow the viewer's light or dark mode |
@@ -76,7 +77,7 @@ Shared code lives only in `rnfab/`. `rnfab/cli.py` maps each subcommand to its m
 
 ## Key decisions
 
-* **Built for one developer.** No backend abstraction and no install path for other people. Kaneo and Outline are the only backends, and skills call their MCP tools by name.
+* **Built for one developer.** No backend abstraction and no install path for other people. Kaneo and Outline are the only backends. Skills change Kaneo with `rnfab kaneo` and use the Outline MCP tools.
 * **A real tracker, not files in the repo.** A markdown tracker needed a generator and hooks just to stay consistent, and its archives went stale.
 * **Short skills, scripts for exact work.** A skill states the goal, the hard rules, and when to stop, and leaves the tool calls to Claude. A step becomes a script only when it must be exact or cheap.
 * **A pull request per batch, merged by the developer.** `work` commits each task on one branch and opens one pull request. Skills never push to the default branch or merge.

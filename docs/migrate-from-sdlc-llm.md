@@ -123,6 +123,14 @@ The skills and hooks now call an `rnfab` command, not scripts inside the plugin.
    pipx upgrade rnfab
    ```
 
+   With `uv`, run this instead:
+
+   ```bash
+   uv tool upgrade rnfab
+   ```
+
+   If `pipx` isn't available, `uv tool install` is the fallback: run the install command from step 1 again.
+
 4. In each repo, check that the command reads the config:
 
    ```bash
@@ -133,4 +141,26 @@ The skills and hooks now call an `rnfab` command, not scripts inside the plugin.
 
    ```text
    Bash(rnfab notify *)
+   ```
+
+## Use the rnfab kaneo command
+
+The `plan`, `groom`, and `work` skills now change Kaneo with `rnfab kaneo`, not the Kaneo MCP tools. The command reads the Kaneo API key from `.env`.
+
+1. Upgrade the command, as in the install steps above.
+
+2. In each repo, check that `.rnfab/config.toml` sets `project_id`, `project_slug`, `url`, and `workspace_id` under `[kaneo]`. The command reads each task by its key, and attaches labels from the workspace.
+
+3. Check that `.env` or the environment sets `KANEO_API_KEY`, then read a task of the repo:
+
+   ```bash
+   rnfab kaneo get <project_slug>-1
+   ```
+
+   A refused key prints a message naming `KANEO_API_KEY`.
+
+4. If a repo's `.claude/settings.json` lists the skills' commands, add this entry:
+
+   ```text
+   Bash(rnfab kaneo *)
    ```

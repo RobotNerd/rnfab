@@ -1,7 +1,7 @@
 ---
 name: plan
 description: Turns an idea into Kaneo tasks, with an Outline spec when the work needs one. Use when the developer asks to plan, spec, design, scope, or break down a feature or a change, to add a task, or to continue or approve a plan.
-allowed-tools: Bash(rnfab notify *), Bash(rnfab validate *)
+allowed-tools: Bash(rnfab kaneo *), Bash(rnfab notify *), Bash(rnfab validate *)
 model: opus
 ---
 
@@ -15,7 +15,7 @@ Interviews the developer, writes a spec when the work needs one, and creates the
 - Read `docs/guidelines/task-style.md`, `testing.md`, and `documentation-style.md` before writing a task, and `architecture.md` before a design. Read no guidelines from Outline.
 - Every task passes the draft validator before anything is created.
 - Work that fits one task gets no spec and no epic.
-- Kaneo tools take a task's id, not its key: find a task by its `number`. Labels attach by the workspace label whose `taskId` is null. Outline doc text never starts with an H1, and lines that must stay apart need a blank line between them.
+- Change Kaneo only with `rnfab kaneo`, never with the Kaneo tools. Its commands take a task key and print the task as JSON: `get`, `set-status`, `comment`, `label`, `relate`, `create`, `position`, and `describe`. `rnfab kaneo --help` lists their arguments. A task's description goes in a file, never inline. Outline doc text never starts with an H1, and lines that must stay apart need a blank line between them.
 
 ## Stop
 
