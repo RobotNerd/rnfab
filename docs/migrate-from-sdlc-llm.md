@@ -262,3 +262,7 @@ Without them, `rnfab kaneo label` fails when `plan` attaches a tier.
 ```text
 Bash(rnfab preflight *)
 ```
+
+## Review every batch with a second agent
+
+`work` now reviews each batch with a reviewer child thread on another provider, up to 3 rounds, before it opens the pull request. Findings left open lead the pull request body, and the notification is an ASK. No config or label changes. Outside T3 Code, a reviewer on another provider can't run, and the pull request body says the cross-agent review didn't run. To name the reviewer, end the request with `review with codex`.

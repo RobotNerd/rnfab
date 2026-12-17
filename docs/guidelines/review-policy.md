@@ -29,6 +29,16 @@ Only an `important` finding blocks the merge. Nits never block.
 
 **Nit cap:** report at most ten nits per review. Count the rest: "and 3 more nits".
 
+## Review loop
+
+After a batch's checks pass, `work` starts a reviewer child thread on a different agent than the coder, before the pull request opens. The reviewer's brief is to find reasons not to merge, and to check every external command, flag, and API the diff uses against that tool's documentation. A tool it can't verify is an `important` finding.
+
+* The coder fixes each `important` finding, or answers why it's wrong. The reviewer then reviews again.
+* The loop runs at most 3 rounds. A round with no `important` finding ends it.
+* After 3 rounds with an `important` finding open, the pull request opens with the open findings at the top of its body, and the notification is an ASK naming them.
+* Nits go in the pull request body and never start a round.
+* Outside T3, a reviewer on another provider can't run. The body says the cross-agent review didn't run.
+
 ## Excluded
 
 A review doesn't comment on:
