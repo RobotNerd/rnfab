@@ -2,11 +2,12 @@
 
 import sys
 
-from rnfab import board, kaneo, notify, preflight, reference_check, status, stop_notify, svg_theme, validate
+from rnfab import board, digest, kaneo, notify, preflight, reference_check, status, stop_notify, svg_theme, validate
 
 # Each module's `main` takes the arguments after the subcommand name, and returns the exit code.
 COMMANDS = {
     "board": (board.main, "print the open Kaneo tasks, one line each"),
+    "digest": (digest.main, "send one notification: merged pull requests, tasks waiting on you, and tasks in progress"),
     "kaneo": (
         kaneo.main,
         "read and change Kaneo tasks by key: get, set-status, comment, label, relate, create, and more",

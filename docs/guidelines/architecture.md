@@ -22,8 +22,9 @@ A plugin for one developer, with runtime-neutral skills: four skills that plan, 
 | Module | What it does |
 |--------|--------------|
 | `rnfab/board.py` (`rnfab board`) | Prints one line per open Kaneo task, so a skill reads the board without loading every description |
+| `rnfab/digest.py` (`rnfab digest`) | Sends one notification of the pull requests merged in the last 24 hours, the tasks waiting on the developer, and the tasks in progress, or nothing when all are empty |
 | `rnfab/kaneo.py` (`rnfab kaneo`) | Reads and changes one Kaneo task by its key, with the `.env` API key, and prints JSON. It replaces the Kaneo MCP tools in skills, because the MCP sign-in expires |
-| `rnfab/notify.py` (`rnfab notify`) | Sends an ASK or STOP notification to Discord, with Telegram as the fallback |
+| `rnfab/notify.py` (`rnfab notify`) | Sends an ASK, DIGEST, DONE, or STOP notification to Discord, with Telegram as the fallback |
 | `rnfab/preflight.py` (`rnfab preflight`) | Checks that a batch can run unattended, and prints every failure: the Kaneo, Outline, and `gh` sign-ins, the check commands, manual blockers, and the open agent pull request cap |
 | `rnfab/reference_check.py` (`rnfab reference-check`) | Fails, in CI, when a committed file cites a tracker item |
 | `rnfab/svg_theme.py` (`rnfab svg-theme`) | Makes an exported diagram SVG follow the viewer's light or dark mode |
