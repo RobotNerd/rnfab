@@ -1,7 +1,7 @@
 """Check committed files for tracker references: task keys and legacy ids.
 
 Searches every file `git ls-files` lists for the project's task keys, built from
-kaneo.project_slug in .sdlc/config.toml, and the legacy ids TASK-, EPIC-, and SPEC-
+kaneo.project_slug in .rnfab/config.toml, and the legacy ids TASK-, EPIC-, and SPEC-
 followed by digits. Matches listed in reference_check.allow are skipped. Prints each
 hit as `path:line: match` and exits 1 when there's any. Prints nothing and exits 0
 when there's none. A config problem is printed on stderr, with exit 2.

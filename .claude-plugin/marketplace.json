@@ -1,12 +1,12 @@
 {
-  "name": "sdlc-llm",
+  "name": "rnfab",
   "owner": {
     "name": "Marshall Bowles"
   },
-  "description": "The sdlc-llm plugin, installed from its own repo.",
+  "description": "The rnfab plugin, installed from its own repo.",
   "plugins": [
     {
-      "name": "sdlc-llm",
+      "name": "rnfab",
       "source": "./",
       "description": "Plan, track, and implement work for a solo developer, with tasks in Kaneo and docs in Outline."
     }

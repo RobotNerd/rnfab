@@ -111,7 +111,7 @@ A batch runs to completion without the developer, unless something goes wrong.
 
 ## Unit tests
 
-* **Throwaway by default.** Write unit tests under the throwaway test directory, `throwaway_test_dir` in `.sdlc/config.toml`. It's gitignored, and the test command still runs it. Delete the tests once the task's pull request merges.
+* **Throwaway by default.** Write unit tests under the throwaway test directory, `throwaway_test_dir` in `.rnfab/config.toml`. It's gitignored, and the test command still runs it. Delete the tests once the task's pull request merges.
 * **Why:** unit tests go stale and become a burden, and their count balloons with little value per test, which bloats context.
 * **Committing one is rare.** It's allowed for code likely to change often, or code judged likely to regress. Record the reason in a task comment; the review checks for it.
 

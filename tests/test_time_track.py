@@ -13,7 +13,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 HOOK = ROOT / "hooks/time_track.py"
-STATE = ".sdlc/local/time-entry.json"
+STATE = ".rnfab/local/time-entry.json"
 
 
 class FakeKimai:
@@ -58,11 +58,11 @@ def kimai():
 
 def make_repo(tmp_path, url=None):
     (tmp_path / ".git").mkdir()
-    (tmp_path / ".sdlc").mkdir()
+    (tmp_path / ".rnfab").mkdir()
     section = ""
     if url:
         section = f'\n[time_tracking]\nurl = "{url}"\nproject_id = 3\nactivity_id = 4\nagent_user = "agent"\n'
-    (tmp_path / ".sdlc/config.toml").write_text("config_version = 1\n" + section)
+    (tmp_path / ".rnfab/config.toml").write_text("config_version = 1\n" + section)
     return tmp_path
 
 

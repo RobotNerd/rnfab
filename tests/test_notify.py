@@ -13,7 +13,7 @@ LINK = "https://kaneo.example.com/task?id=12&view=full"
 
 
 def run_notify(repo, discord, *arguments, chat_id="4242"):
-    command = [sys.executable, str(NOTIFY), "--project", "sdlc-llm", "--skill", "implement-task", "--kind", "STOP"]
+    command = [sys.executable, str(NOTIFY), "--project", "rnfab", "--skill", "implement-task", "--kind", "STOP"]
     return subprocess.run(
         [*command, *arguments],
         capture_output=True,
@@ -50,9 +50,9 @@ def test_one_discord_message_is_sent_when_discord_is_up(tmp_path, servers):
     request = discord.requests[0]
     assert request["path"] == "/api/webhooks/1/fake"
     assert request["json"]["content"] == (
-        f"⚙️ sdlc-llm · implement-task · STOP · EX-12: critic rejected 3×, decision needed\n[Open EX-12]({LINK})"
+        f"⚙️ rnfab · implement-task · STOP · EX-12: critic rejected 3×, decision needed\n[Open EX-12]({LINK})"
     )
-    assert request["headers"]["User-Agent"].startswith("sdlc-llm-notify/")
+    assert request["headers"]["User-Agent"].startswith("rnfab-notify/")
     assert telegram.requests == []
     assert (repo / MARKER).is_file()
 
@@ -67,15 +67,15 @@ def test_telegram_gets_the_message_when_discord_fails(tmp_path, servers):
     assert len(telegram.requests) == 1
     request = telegram.requests[0]
     assert request["path"] == f"/bot{FAKE_TOKEN}/sendMessage"
-    assert request["headers"]["User-Agent"].startswith("sdlc-llm-notify/")
+    assert request["headers"]["User-Agent"].startswith("rnfab-notify/")
     assert request["json"]["chat_id"] == "4242"
     assert request["json"]["parse_mode"] == "HTML"
     assert request["json"]["link_preview_options"] == {"is_disabled": True}
     assert request["json"]["text"] == (
-        "⚙️ sdlc-llm · implement-task · STOP · EX-12: tests &lt;failed&gt; &amp; stopped\n"
+        "⚙️ rnfab · implement-task · STOP · EX-12: tests &lt;failed&gt; &amp; stopped\n"
         '<a href="https://kaneo.example.com/task?id=12&amp;view=full">Open EX-12</a>'
     )
-    assert discord.requests[0]["headers"]["User-Agent"].startswith("sdlc-llm-notify/")
+    assert discord.requests[0]["headers"]["User-Agent"].startswith("rnfab-notify/")
     assert (repo / MARKER).is_file()
     assert "sent to telegram" in result.stderr
     assert "not sent" not in result.stderr
@@ -174,7 +174,7 @@ def test_warning_and_exit_0_when_the_config_is_missing(tmp_path, servers):
     result = run_notify(tmp_path, discord, "--text", "batch finished")
 
     assert result.returncode == 0
-    assert ".sdlc/config.toml" in result.stderr
+    assert ".rnfab/config.toml" in result.stderr
     assert discord.requests == []
 
 
@@ -184,7 +184,7 @@ def test_message_starts_with_the_default_emoji_when_the_config_has_none(tmp_path
 
     run_notify(repo, discord, "--text", "batch finished")
 
-    assert discord.requests[0]["json"]["content"].startswith("⚙️ sdlc-llm · ")
+    assert discord.requests[0]["json"]["content"].startswith("⚙️ rnfab · ")
 
 
 def test_message_starts_with_the_configured_emoji_on_both_channels(tmp_path, servers):
@@ -193,8 +193,8 @@ def test_message_starts_with_the_configured_emoji_on_both_channels(tmp_path, ser
 
     run_notify(repo, discord, "--text", "batch finished")
 
-    assert discord.requests[0]["json"]["content"].startswith("🌸 sdlc-llm · ")
-    assert telegram.requests[0]["json"]["text"].startswith("🌸 sdlc-llm · ")
+    assert discord.requests[0]["json"]["content"].startswith("🌸 rnfab · ")
+    assert telegram.requests[0]["json"]["text"].startswith("🌸 rnfab · ")
 
 
 def test_message_starts_with_the_project_when_the_emoji_is_empty(tmp_path, servers):
@@ -203,4 +203,4 @@ def test_message_starts_with_the_project_when_the_emoji_is_empty(tmp_path, serve
 
     run_notify(repo, discord, "--text", "batch finished")
 
-    assert discord.requests[0]["json"]["content"].startswith("sdlc-llm · ")
+    assert discord.requests[0]["json"]["content"].startswith("rnfab · ")

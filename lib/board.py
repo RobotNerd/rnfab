@@ -52,7 +52,7 @@ def parse_arguments(argv):
 def connect(repo_root, settings):
     for key in ("project_id", "url"):
         if not settings.get(key):
-            raise ConfigError(f"kaneo.{key} is not set in .sdlc/config.toml")
+            raise ConfigError(f"kaneo.{key} is not set in .rnfab/config.toml")
     env_path = repo_root / ".env"
     return KaneoApi(settings["url"], require_secret(load_env(env_path), "KANEO_API_KEY", env_path))
 

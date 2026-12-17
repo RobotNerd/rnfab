@@ -92,11 +92,11 @@ def fakes():
 
 def make_repo(tmp_path, kimai_url=None, kaneo_url="http://127.0.0.1:9"):
     (tmp_path / ".git").mkdir()
-    (tmp_path / ".sdlc").mkdir()
+    (tmp_path / ".rnfab").mkdir()
     config = f'config_version = 1\n\n[kaneo]\nproject_id = "p1"\nurl = "{kaneo_url}"\n'
     if kimai_url:
         config += f'\n[time_tracking]\nurl = "{kimai_url}"\nproject_id = 3\nactivity_id = 4\nagent_user = "agent"\n'
-    (tmp_path / ".sdlc/config.toml").write_text(config)
+    (tmp_path / ".rnfab/config.toml").write_text(config)
     return tmp_path
 
 

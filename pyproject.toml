@@ -3,7 +3,7 @@ requires = ["setuptools>=61"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "sdlc-llm"
+name = "rnfab"
 version = "2.0.0.dev0"
 description = "Claude Code plugin for a solo, LLM-driven SDLC on Kaneo and Outline."
 requires-python = ">=3.11"

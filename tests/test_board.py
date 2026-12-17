@@ -71,8 +71,8 @@ class FakeKaneo:
 
 def make_repo(tmp_path):
     (tmp_path / ".git").mkdir()
-    (tmp_path / ".sdlc").mkdir()
-    (tmp_path / ".sdlc/config.toml").write_text(CONFIG)
+    (tmp_path / ".rnfab").mkdir()
+    (tmp_path / ".rnfab/config.toml").write_text(CONFIG)
     return tmp_path
 
 
@@ -177,7 +177,7 @@ def test_the_hook_reports_a_board_it_cant_read_and_still_exits_0(tmp_path, monke
     exit_code, output = run_hook(make_repo(tmp_path), monkeypatch, capsys, BrokenKaneo([], {}))
 
     assert exit_code == 0
-    assert output.startswith("sdlc-llm couldn't read the Kaneo board at session start: KeyError")
+    assert output.startswith("rnfab couldn't read the Kaneo board at session start: KeyError")
 
 
 def test_hooks_file_runs_the_hook_on_session_start_from_the_plugin_root():

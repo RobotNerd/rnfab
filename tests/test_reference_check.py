@@ -21,8 +21,8 @@ allow = ["KEY-NNN", "EX-0"]
 
 def make_repo(tmp_path, files):
     subprocess.run(["git", "init", "--quiet"], cwd=tmp_path, check=True)
-    (tmp_path / ".sdlc").mkdir()
-    (tmp_path / ".sdlc/config.toml").write_text(CONFIG)
+    (tmp_path / ".rnfab").mkdir()
+    (tmp_path / ".rnfab/config.toml").write_text(CONFIG)
     for name, text in files.items():
         path = tmp_path / name
         path.parent.mkdir(parents=True, exist_ok=True)

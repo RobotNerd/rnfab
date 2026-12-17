@@ -6,7 +6,7 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 FAKE_TOKEN = "fake-bot-token-123"
-MARKER = ".sdlc/local/notify-sent"
+MARKER = ".rnfab/local/notify-sent"
 SECRET_NAMES = ("DISCORD_WEBHOOK_URL", "TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID")
 
 
@@ -46,8 +46,8 @@ def make_repo(tmp_path, telegram_url, enabled=True, stop_hook=False, chat_id=Non
     emoji_line = f'emoji = "{emoji}"\n' if emoji is not None else ""
     chat_id_line = f'chat_id = "{chat_id}"\n' if chat_id else ""
     (tmp_path / ".git").mkdir()
-    (tmp_path / ".sdlc").mkdir()
-    (tmp_path / ".sdlc/config.toml").write_text(
+    (tmp_path / ".rnfab").mkdir()
+    (tmp_path / ".rnfab/config.toml").write_text(
         f"""\
 config_version = 1
 
