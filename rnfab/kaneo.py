@@ -118,8 +118,14 @@ def task_json(api, settings, task):
         "relations": relations,
         "status": detail["status"],
         "title": detail["title"],
-        "updated_at": detail.get("updatedAt"),
+        "updated_at": last_update(api, task["id"], detail),
     }
+
+
+def last_update(api, task_id, detail):
+    """Kaneo tasks carry no update date, so take the newest activity: a change, a comment, or the creation."""
+    dates = [item["createdAt"] for item in api.task_activity(task_id) if item.get("createdAt")]
+    return max(dates, default=detail.get("createdAt"))
 
 
 def refresh(api, settings, key):

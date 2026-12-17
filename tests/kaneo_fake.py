@@ -15,6 +15,7 @@ class FakeKaneo:
     def __init__(self, tasks, relations=(), labels=(), refuse=False):
         self.tasks = {item["id"]: {"description": "", "labels": [], "title": "", **item} for item in tasks}
         self.relations = list(relations)
+        self.activity = {}
         self.labels = [{"id": f"label-{name}", "name": name, "taskId": None} for name in labels]
         self.refuse = refuse
         self.changes = []
@@ -81,6 +82,8 @@ class FakeKaneo:
                 {**r, "sourceTask": self.summary(r["sourceTaskId"]), "targetTask": self.summary(r["targetTaskId"])}
                 for r in related
             ]
+        if method == "GET" and (match := re.fullmatch(r"/api/activity/(.+)", path)):
+            return 200, self.activity.get(match[1], [])
         if method == "GET" and (match := re.fullmatch(r"/api/task/([^/]+)", path)):
             return 200, self.tasks[match[1]]
         if method == "GET" and (match := re.fullmatch(r"/api/comment/(.+)", path)):
