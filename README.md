@@ -205,8 +205,7 @@ The steps are manual.
    type = "discord"
    ```
 
-8. Create `CLAUDE.md` in the repo root, with the project's rules and its test, lint, and
-   format commands.
+8. Create `AGENTS.md` in the repo root, and a `CLAUDE.md` holding the one line `@AGENTS.md`. `AGENTS.md` holds the project's rules and its test, lint, and format commands.
 9. Create `docs/guidelines/` and add the guideline files the repo needs, named as in
    `Per-repo files`.
 10. Check the setup. Start a session in the repo:
@@ -234,7 +233,7 @@ Everything unique to a project lives in its own repo. The skills read only these
 * `.rnfab/config.toml`: the Kaneo project, the Outline collection, and repo settings such as
   the branch prefix and the test, lint, and format commands. A repo that still has
   `.sdlc/config.toml` keeps working; see `docs/migrate-from-sdlc-llm.md` to move it.
-* `CLAUDE.md`: the project's rules and checks.
+* `AGENTS.md`: the project's rules and checks. `CLAUDE.md` imports it with `@AGENTS.md`.
 * `docs/guidelines/`: the project's guideline docs. A skill reads only the one a step needs.
 
 The guideline docs have fixed file names, so the skills can find them. A repo may leave any of
@@ -381,7 +380,7 @@ The hooks do nothing in a repo without `.rnfab/config.toml` or the older `.sdlc/
 
 ## Without a skill
 
-Some work is a plain request. The repo's guidelines and `CLAUDE.md` carry the rules. Earlier
+Some work is a plain request. The repo's guidelines and `AGENTS.md` carry the rules. Earlier
 versions had skills for some of these; they were dropped as not worth a skill.
 
 Add a single task (was `add-task`):
@@ -399,7 +398,7 @@ File a deferred task for <idea>: why it's deferred, and what would bring it back
 Review docs (was `review-docs`):
 
 ```text
-Review README.md and CLAUDE.md for paths that don't exist, stale skill names, and tracker references. List the problems; fix only what I confirm.
+Review README.md and AGENTS.md for paths that don't exist, stale skill names, and tracker references. List the problems; fix only what I confirm.
 ```
 
 Set up a new repo (was `setup-project`): follow `Setup`.

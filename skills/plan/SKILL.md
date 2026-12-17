@@ -2,7 +2,6 @@
 name: plan
 description: Turns an idea into Kaneo tasks, with an Outline spec when the work needs one. Use when the developer asks to plan, spec, design, scope, or break down a feature or a change, to add a task, or to continue or approve a plan.
 allowed-tools: Bash(rnfab kaneo *), Bash(rnfab notify *), Bash(rnfab validate *)
-model: opus
 ---
 
 # plan

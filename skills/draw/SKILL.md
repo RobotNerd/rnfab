@@ -2,7 +2,6 @@
 name: draw
 description: Draws or edits a diagram as an Excalidraw source plus a theme-aware SVG. Use when the developer asks to draw, add, or edit a diagram, or when a doc or README needs one.
 allowed-tools: Bash(npx -y mcp-excalidraw-server@2.1.2 render *), Bash(rnfab svg-theme *)
-model: opus
 ---
 
 # draw
@@ -12,7 +11,7 @@ Produces one diagram as a `.excalidraw` source and an `.svg`, both under one bas
 ## Hard rules
 
 - Never use the Excalidraw MCP server. Rendering is the `render` command below, run from a scratch directory outside the repo unless the files are going into a repo doc.
-- Write the source in the agent format in `${CLAUDE_PLUGIN_ROOT}/skills/draw/format.md`. A shape's label is `"label": {"text": "..."}`.
+- Write the source in the agent format in `format.md`, next to this file. A shape's label is `"label": {"text": "..."}`.
 - Keep the SVG's embedded fonts: never pass `--no-embed-fonts`.
 - Publish only after you have looked at a PNG and it reads cleanly.
 

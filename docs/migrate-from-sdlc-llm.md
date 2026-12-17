@@ -164,3 +164,21 @@ The `plan`, `groom`, and `work` skills now change Kaneo with `rnfab kaneo`, not 
    ```text
    Bash(rnfab kaneo *)
    ```
+
+## Use AGENTS.md for a repo's rules
+
+The skills no longer pin a model or name Claude Code's tools. They name capabilities, mapped to each runtime's tools in `skills/capabilities.md`. Runtimes other than Claude Code read `AGENTS.md`, so a repo's rules move there. This is optional; a repo that keeps its rules in `CLAUDE.md` still works in Claude Code.
+
+1. In each repo, move the rules to `AGENTS.md`:
+
+   ```bash
+   git mv CLAUDE.md AGENTS.md
+   ```
+
+2. Leave `CLAUDE.md` with one line, which imports `AGENTS.md`:
+
+   ```bash
+   printf '@AGENTS.md\n' > CLAUDE.md
+   ```
+
+3. Commit both files.

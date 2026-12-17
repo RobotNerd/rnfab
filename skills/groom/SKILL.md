@@ -2,7 +2,6 @@
 name: groom
 description: Reviews the project's Kaneo backlog and proposes fixes. Use when the developer asks to groom, refine, tidy, triage, or review the backlog, to find blocked, stale, or under-specified tasks, or to check what's ready to work on.
 allowed-tools: Bash(rnfab board*), Bash(rnfab kaneo *), Bash(rnfab notify *), Bash(rnfab validate *)
-model: opus
 ---
 
 # groom
