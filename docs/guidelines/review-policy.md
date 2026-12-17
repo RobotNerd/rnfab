@@ -31,7 +31,7 @@ Only an `important` finding blocks the merge. Nits never block.
 
 ## Review loop
 
-After a batch's checks pass, `work` starts a reviewer child thread on a different agent than the coder, before the pull request opens. The reviewer's brief is to find reasons not to merge, and to check every external command, flag, and API the diff uses against that tool's documentation. A tool it can't verify is an `important` finding.
+After a batch's checks pass, `work` starts a reviewer child thread on a different agent than the coder, before the pull request opens. The reviewer's brief is to find reasons not to merge, and to check every external command, flag, and API the diff uses against that tool's documentation. A tool it can't verify is an `important` finding. CI runs only once the branch is pushed, so the reviewer judges the checks row by the local results, and CI is checked on the pull request.
 
 * The coder fixes each `important` finding, or answers why it's wrong. The reviewer then reviews again.
 * The loop runs at most 3 rounds. A round with no `important` finding ends it.

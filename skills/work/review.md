@@ -9,15 +9,17 @@ Start a reviewer child thread on the chosen reviewer's provider and model, not t
 * the batch branch's diff against the default branch
 * the tasks' text, with their acceptance criteria
 * `docs/guidelines/review-policy.md`, which sets the checklist and the severities
+* the local checks' results: CI runs only after the push, so the reviewer judges the checks by these, and CI is checked on the pull request
 
 Its brief is to find reasons not to merge. It also checks every external command, flag, and API the diff uses against that tool's documentation, and reports one it can't verify as `important`. It never edits files, and returns each finding with its severity, file, line, and what to change.
 
 ## Rounds
 
-1. Run round 1 on the diff.
-2. For each `important` finding, the coder fixes it or answers why it's wrong, then reruns the checks until they pass. Fixes are committed on the batch branch, never pushed.
-3. Start the next round with the new diff and the coder's answers. A round with no `important` finding ends the loop.
-4. After 3 rounds, stop starting rounds, even if an `important` finding is open.
+1. Run round 1 on the diff, always.
+2. For each `important` finding, the coder fixes it or answers why it's wrong, then reruns the checks, fixing until they pass, at most `quality_gate_attempts` times. Still failing, stop as the skill's quality-gate rule says. Fixes are committed on the batch branch, never pushed.
+3. After each round, add a comment on the batch's first task: `Review round <n>: <count> important, <count> nits, at <commit>`, with the open `important` findings listed. A resumed batch continues after the newest such comment.
+4. Start the next round with the new diff and the coder's answers. A round with no `important` finding ends the loop.
+5. After 3 rounds, stop starting rounds, even if an `important` finding is open.
 
 Nits never start a round. Collect them across rounds, without duplicates.
 
