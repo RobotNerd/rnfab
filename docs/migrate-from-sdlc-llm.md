@@ -240,3 +240,13 @@ The skills no longer pin a model or name Claude Code's tools. They name capabili
    ```text
    Bash(rnfab digest *)
    ```
+
+## Add the risk tier labels
+
+`plan` now gives each lone task and epic one tier label, and only a `tier-l` plan stops for spec approval and task review. Create the three labels once in each Kaneo workspace, in addition to the labels in the README's Kaneo setup:
+
+* `tier-s`
+* `tier-m`
+* `tier-l`
+
+Without them, `rnfab kaneo label` fails when `plan` attaches a tier.

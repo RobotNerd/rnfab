@@ -141,6 +141,9 @@ The steps are manual.
    * `manual`
    * `needs-refinement`
    * `refactor`
+   * `tier-l`
+   * `tier-m`
+   * `tier-s`
    * `validation`
    * `wont-do`
 

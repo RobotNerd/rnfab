@@ -9,6 +9,7 @@ How tasks are structured and worded. `plan` and `groom` read this, along with `d
 * Description template
 * Sections
 * Sizing
+* Risk tiers
 * Special tasks
 * Examples
 
@@ -74,9 +75,21 @@ All four top-level sections are always present. A section with nothing in it say
 * Split it if the criteria describe separately shippable pieces, the changes span unrelated areas, or the testing needs several unrelated setups.
 * Split by behavior (vertical slices), not by layer. "Add the endpoint and show it in the UI" is a slice; "do the backend" is not.
 
+## Risk tiers
+
+`plan` gives each lone task and each epic one tier label. When in doubt, it takes the higher tier.
+
+| Tier | Label | Example | Gates before the pull request |
+|------|-------|---------|-------------------------------|
+| S | `tier-s` | Copy change, one-file fix, dependency bump | None. Created in To Do. |
+| M | `tier-m` | A feature that fits one batch, with no architecture change | None. Created in To Do. The developer may ask for task review. |
+| L | `tier-l` | Architecture change, new service, data migration, or anything touching secrets, infrastructure, or money | Spec approval, then task review and release |
+
+At every tier, the developer merges, and every destructive or outward step other than pushing the batch branch and opening its pull request stops with an ASK. A human-only prerequisite at any tier becomes a manual task that blocks each task it gates.
+
 ## Special tasks
 
-**Epic** (label `epic`): Goal, In scope, Out of scope, Success criteria, and a link to the spec. No testing strategy; its tasks have their own.
+**Epic** (labels `epic` and its tier): Goal, In scope, Out of scope, Success criteria, and a link to the spec. No testing strategy; its tasks have their own.
 
 **Deferred** (label `deferred`):
 
