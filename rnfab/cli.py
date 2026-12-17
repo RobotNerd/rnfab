@@ -11,7 +11,7 @@ COMMANDS = {
         kaneo.main,
         "read and change Kaneo tasks by key: get, set-status, comment, label, relate, create, and more",
     ),
-    "notify": (notify.main, "send an ASK or STOP notification"),
+    "notify": (notify.main, "send an ASK, DONE, or STOP notification"),
     "preflight": (preflight.main, "check that a batch can run unattended, before any branch exists"),
     "validate": (validate.main, "check task drafts against the task format"),
     "reference-check": (lambda argv: reference_check.main(), "fail when a committed file cites a tracker item"),

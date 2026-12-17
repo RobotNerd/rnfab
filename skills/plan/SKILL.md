@@ -21,10 +21,10 @@ Interviews the developer, writes a spec when the work needs one, and creates the
 To stop, run the notify script, then say what you need, with the doc or task link, and end your turn:
 
 ```bash
-rnfab notify --skill plan --kind <ASK or STOP> --text "<what's needed>" --link "<url>"
+rnfab notify --skill plan --kind <ASK or STOP> --text "<what's needed>" --reply "<the accepted answers, such as approved, or a note>" --link "<url>"
 ```
 
-Stop for each interview round, for spec approval, for task review, and when a Kaneo or Outline call fails.
+Every `ASK` passes `--reply`, listing the answers the developer can give in one line. Stop for each interview round, for spec approval, for task review, and when a Kaneo or Outline call fails.
 
 ## Steps
 

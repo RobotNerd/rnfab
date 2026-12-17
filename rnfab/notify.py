@@ -1,7 +1,8 @@
-"""Send one STOP or ASK notification to the primary channel, or to the failover when it fails.
+"""Send one ASK, DONE, or STOP notification to the primary channel, or to the failover when it fails.
 
 A failed notification never blocks a skill: every failure is a warning on stderr,
-and the exit code is 0. Prints the result as JSON on stdout.
+and the exit code is 0. A call missing what its kind needs exits 1 and sends nothing.
+Prints the result as JSON on stdout.
 """
 
 import argparse
@@ -16,7 +17,7 @@ from rnfab.backends.telegram import DEFAULT_API_URL, TelegramNotifier
 from rnfab.config import ConfigError, find_repo_root, load_config
 from rnfab.env import EnvError, load_env, require_secret
 
-KINDS = ("ASK", "STOP")
+KINDS = ("ASK", "DONE", "STOP")
 # The Stop hook skips its own message while this exists.
 MARKER_PATH = ".rnfab/local/notify-sent"
 DEFAULT_EMOJI = "⚙️"
@@ -29,6 +30,10 @@ class NotifyError(Exception):
 
 def main(argv=None):
     arguments = parse_arguments(argv)
+    problem = missing_for_kind(arguments)
+    if problem:
+        print(f"error: {problem}", file=sys.stderr)
+        return 1
     try:
         result = notify(arguments)
     except (ConfigError, EnvError, NotifyError) as error:
@@ -43,14 +48,24 @@ def main(argv=None):
 
 def parse_arguments(argv):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--guide-link", help="the PR guide URL, required for DONE")
     parser.add_argument("--kind", choices=KINDS, required=True)
     parser.add_argument("--link", help="a URL, shown as link text")
     parser.add_argument("--link-text", help='defaults to "Open <task>", or "Open" with no task')
     parser.add_argument("--project", help="defaults to the repo's directory name")
+    parser.add_argument("--reply", help='the accepted answers, such as "a, b, or c", required for ASK')
     parser.add_argument("--skill", required=True)
     parser.add_argument("--task", help="the task key, such as KEY-12")
     parser.add_argument("--text", required=True, help="what's needed, in a few words")
     return parser.parse_args(argv)
+
+
+def missing_for_kind(arguments):
+    if arguments.kind == "ASK" and not arguments.reply:
+        return '--kind ASK needs --reply "<the accepted answers>"'
+    if arguments.kind == "DONE" and not (arguments.link and arguments.guide_link):
+        return "--kind DONE needs --link (the pull request) and --guide-link (the PR guide)"
+    return None
 
 
 def notify(arguments, start=None):
@@ -60,12 +75,12 @@ def notify(arguments, start=None):
     if not settings.get("enabled", False):
         return {"sent_to": None, "reason": "notifications are off"}
 
-    text, link_text = message(arguments, repo_root, settings.get("emoji", DEFAULT_EMOJI))
+    text = message(arguments, repo_root, settings.get("emoji", DEFAULT_EMOJI))
     failures = []
     for channel in channels_in_order(settings):
         name = channel.get("type", "unknown")
         try:
-            build_notifier(channel, repo_root).send(arguments.kind, text, link_text, arguments.link)
+            build_notifier(channel, repo_root).send(arguments.kind, text)
         except (EnvError, NotifierError, NotifyError) as error:
             failures.append(f"{name}: {error}")
             continue
@@ -78,11 +93,20 @@ def notify(arguments, start=None):
 
 
 def message(arguments, repo_root, emoji=DEFAULT_EMOJI):
+    """Build the whole message, links as Markdown links and the reply line last."""
     project = arguments.project or repo_root.name
     prefix = " · ".join([project, arguments.skill, arguments.kind, *([arguments.task] if arguments.task else [])])
-    link_text = arguments.link_text or " ".join(["Open", *([arguments.task] if arguments.task else [])])
     lead = f"{emoji} " if emoji else ""
-    return f"{lead}{prefix}: {arguments.text}", link_text
+    lines = [f"{lead}{prefix}: {arguments.text}"]
+    if arguments.kind == "DONE":
+        lines.append(f"[{arguments.link_text or 'Pull request'}]({arguments.link})")
+        lines.append(f"[PR guide]({arguments.guide_link})")
+    elif arguments.link:
+        link_text = arguments.link_text or " ".join(["Open", *([arguments.task] if arguments.task else [])])
+        lines.append(f"[{link_text}]({arguments.link})")
+    if arguments.reply:
+        lines.append(f"Reply: {arguments.reply}")
+    return "\n".join(lines)
 
 
 def channels_in_order(settings):

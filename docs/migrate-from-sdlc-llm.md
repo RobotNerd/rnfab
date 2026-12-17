@@ -216,3 +216,7 @@ The skills no longer pin a model or name Claude Code's tools. They name capabili
    ```text
    Bash(rnfab preflight *)
    ```
+
+## Send DONE notifications and reply lines
+
+`rnfab notify` now has a `DONE` kind, and refuses an `ASK` that has no `--reply`. Upgrade the command, as in the install steps above. Then, in any script or hook of your own that calls `rnfab notify --kind ASK`, add `--reply "<the accepted answers>"`, or the call exits 1 and sends nothing. A `--kind DONE` call needs both `--link` and `--guide-link`.

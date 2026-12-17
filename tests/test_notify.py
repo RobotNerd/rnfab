@@ -204,3 +204,39 @@ def test_message_starts_with_the_project_when_the_emoji_is_empty(tmp_path, serve
     run_notify(repo, discord, "--text", "batch finished")
 
     assert discord.requests[0]["json"]["content"].startswith("rnfab · ")
+
+
+def test_done_message_has_both_links_when_both_are_given(tmp_path, servers):
+    discord, telegram = servers([(204, None)]), servers([(200, {"ok": True})])
+    repo = make_repo(tmp_path, telegram.url)
+    guide = "https://t3.example.com/guide/9"
+
+    result = run_notify(repo, discord, "--kind", "DONE", "--text", "batch ready", "--link", LINK, "--guide-link", guide)
+
+    assert result.returncode == 0, result.stderr
+    assert [request["json"]["content"] for request in discord.requests] == [
+        f"⚙️ rnfab · implement-task · DONE: batch ready\n[Pull request]({LINK})\n[PR guide]({guide})"
+    ]
+
+
+def test_ask_message_ends_with_the_reply_line_when_reply_is_given(tmp_path, servers):
+    discord, telegram = servers([(204, None)]), servers([(200, {"ok": True})])
+    repo = make_repo(tmp_path, telegram.url)
+
+    result = run_notify(repo, discord, "--kind", "ASK", "--text", "which?", "--link", LINK, "--reply", "a, b, or c")
+
+    assert result.returncode == 0, result.stderr
+    assert discord.requests[0]["json"]["content"].endswith("\nReply: a, b, or c")
+
+
+def test_ask_exits_1_and_sends_nothing_when_reply_is_missing(tmp_path, servers):
+    discord, telegram = servers([(204, None)]), servers([(200, {"ok": True})])
+    repo = make_repo(tmp_path, telegram.url)
+
+    result = run_notify(repo, discord, "--kind", "ASK", "--text", "which?")
+
+    assert result.returncode == 1
+    assert "--reply" in result.stderr
+    assert discord.requests == []
+    assert telegram.requests == []
+    assert not (repo / MARKER).exists()

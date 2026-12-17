@@ -21,10 +21,10 @@ Implements the given tasks in order, one child thread per task, and stops only o
 To stop, run the notify script, then say what you need, and end your turn:
 
 ```bash
-rnfab notify --skill work --kind <ASK or STOP> --task <key> --text "<what's needed>" --link "<task or PR url>"
+rnfab notify --skill work --kind <ASK or STOP> --task <key> --text "<what's needed>" --reply "<the accepted answers, such as a, b, or c>" --link "<task or PR url>"
 ```
 
-Use `ASK` for a question and `STOP` for anything else. Stop when:
+Use `ASK` for a question and `STOP` for anything else. Every `ASK` passes `--reply`, listing the answers the developer can give in one line; without it the command exits 1 and sends nothing. Stop when:
 
 - a task is blocked by an open task outside the batch, or later in it: stop before any work, so the developer can revise the batch
 - a task's checks still fail after `quality_gate_attempts` honest fixes
@@ -45,7 +45,7 @@ Use `ASK` for a question and `STOP` for anything else. Stop when:
    - never ask the developer; return a blocker instead
    - return at most five lines: what changed, the checks' result, the commit, and any blocker or follow-up
 4. After each child thread, check the commit exists. Then move the task to in-review with a comment: what changed, and any follow-up. On a blocker, stop.
-5. After the last task, push the branch and open one pull request (the open-a-pull-request capability), unless one is open. Its title says what the batch does; its body lists each task's key and title with a line on what changed. Then stop, with `--link` set to the pull request.
+5. After the last task, push the branch and open one pull request (the open-a-pull-request capability), unless one is open. Its title says what the batch does; its body lists each task's key and title with a line on what changed. Then send DONE, with the guide from the link-a-pull-request-guide capability: `rnfab notify --skill work --kind DONE --text "<what the batch did>" --link "<PR url>" --guide-link "<guide url>"`, and stop.
 
 ## Merged
 
