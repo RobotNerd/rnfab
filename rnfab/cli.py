@@ -2,11 +2,15 @@
 
 import sys
 
-from rnfab import board, notify, reference_check, status, stop_notify, svg_theme, validate
+from rnfab import board, kaneo, notify, reference_check, status, stop_notify, svg_theme, validate
 
 # Each module's `main` takes the arguments after the subcommand name, and returns the exit code.
 COMMANDS = {
     "board": (board.main, "print the open Kaneo tasks, one line each"),
+    "kaneo": (
+        kaneo.main,
+        "read and change Kaneo tasks by key: get, set-status, comment, label, relate, create, and more",
+    ),
     "notify": (notify.main, "send an ASK or STOP notification"),
     "validate": (validate.main, "check task drafts against the task format"),
     "reference-check": (lambda argv: reference_check.main(), "fail when a committed file cites a tracker item"),

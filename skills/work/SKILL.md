@@ -1,7 +1,7 @@
 ---
 name: work
 description: Implements a batch of Kaneo To Do tasks on one branch and opens one pull request for it. Use when the developer asks to work, implement, build, or do one or more tasks by key, to start or resume a batch, or says "merged" after merging a batch's pull request.
-allowed-tools: Bash(rnfab board*), Bash(rnfab notify *)
+allowed-tools: Bash(rnfab board*), Bash(rnfab kaneo *), Bash(rnfab notify *)
 model: sonnet
 ---
 
@@ -15,7 +15,7 @@ Implements the given tasks in order, one subagent per task, and stops only on a 
 - Each task is implemented in a fresh subagent with `model: sonnet`. Keep only its summary; don't read its diff into this session.
 - Kaneo is the batch's state. Read it before acting, so a new session resumes where the last one stopped.
 - A flaky test fails and then passes, or the reverse, with no code change between runs. Rewrite one the task wrote or changed to be deterministic before the pull request opens. For one the task didn't touch, or when the right fix is unclear, stop and ask the developer. Never rerun it until green, skip it, or loosen it, and add no extra suite runs to find flaky tests.
-- Read the board only with `rnfab board`. It prints one line per open task: key, status, title, labels, open blockers, and id.
+- Change Kaneo only with `rnfab kaneo <command> <key>`, never with the Kaneo tools; `rnfab kaneo --help` lists the commands. Read the board only with `rnfab board`. It prints one line per open task: key, status, title, labels, open blockers, and id.
 
 ## Stop
 
@@ -39,7 +39,7 @@ Use `ASK` for a question and `STOP` for anything else. Stop when:
 1. Before any work, read the board, and find each task in the batch by its key. Skip tasks already in in-review or done. Stop, listing each problem, if any other task isn't in To Do or In Progress, or is blocked by a task that's outside the batch or later in it. A task missing from the board is done or archived; read it by number to tell which.
 2. Branch: `<branch_prefix><number of the first task>-<short slug>`. If it exists locally or on the remote, check it out. Otherwise fetch, then branch from the up-to-date default branch.
 3. For each remaining task, in the order given, start one subagent. Tell it the task key, and to:
-   - set the task to in-progress, and implement it to its acceptance criteria and testing strategy
+   - set the task to in-progress with `rnfab kaneo set-status`, and implement it to its acceptance criteria and testing strategy
    - follow `CLAUDE.md` and the commit conventions, and read a `docs/guidelines/` file only when a step needs it
    - run the repo's checks (`test_command`, `lint_command`, `format_command`), fixing and re-running until they pass, at most `quality_gate_attempts` times
    - commit with the task key in the message, and never push

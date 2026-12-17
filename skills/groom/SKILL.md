@@ -1,7 +1,7 @@
 ---
 name: groom
 description: Reviews the project's Kaneo backlog and proposes fixes. Use when the developer asks to groom, refine, tidy, triage, or review the backlog, to find blocked, stale, or under-specified tasks, or to check what's ready to work on.
-allowed-tools: Bash(rnfab board*), Bash(rnfab notify *), Bash(rnfab validate *)
+allowed-tools: Bash(rnfab board*), Bash(rnfab kaneo *), Bash(rnfab notify *), Bash(rnfab validate *)
 model: opus
 ---
 
@@ -13,7 +13,7 @@ Reviews the open tasks, proposes changes in one numbered list, and makes only th
 
 - Never change a task without a confirmed answer. An unanswered or declined proposal changes nothing.
 - Read task rules only from `docs/guidelines/task-style.md`.
-- Kaneo tools take a task's id, not its key. Labels attach by the workspace label whose `taskId` is null. Setting one task's `position` leaves the others alone, so re-ranking renumbers the whole column.
+- Change Kaneo only with `rnfab kaneo`, never with the Kaneo tools. Its commands take a task key and print the task as JSON: `get`, `set-status`, `comment`, `label`, `relate`, `create`, `position`, and `describe`. `rnfab kaneo --help` lists their arguments. Setting one task's position leaves the others alone, so re-ranking renumbers the whole column.
 
 ## Stop
 
@@ -25,13 +25,13 @@ rnfab notify --skill groom --kind <ASK or STOP> --text "<what's needed>"
 
 ## Review
 
-Read the board with the board script, never with the Kaneo board tool. It prints one line per open task, in board order: key, status, title, labels, open blockers, and id.
+Read the board with the board script. It prints one line per open task, in board order: key, status, title, labels, open blockers, and id.
 
 ```bash
 rnfab board
 ```
 
-Then read each to-do and Planned task, and its comments, by id. Then find:
+Then read each to-do and Planned task, with its comments, using `rnfab kaneo get <key>`. Then find:
 1. **Blocked chains:** each to-do task with an open blocker, as a chain written blocker first, such as `KEY-10 → KEY-11`. For information only.
 2. **Manual tasks:** each open task with the `manual` label, with the count and keys of the open tasks it blocks, directly or through a chain, each counted once. Highest count first. For information only; none if no open task has the label.
 3. **Blocked order:** a to-do task ranked above its own blocker. Propose an order with each blocker moved up to just above the first task that needs it.
