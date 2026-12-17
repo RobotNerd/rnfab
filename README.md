@@ -20,6 +20,25 @@ claude plugin marketplace add RobotNerd/rnfab
 claude plugin install rnfab@rnfab --scope user
 ```
 
+The skills and hooks call the `rnfab` command, so install it too, once per machine. It needs
+Python 3.11 or later and `pipx`:
+
+```bash
+pipx install git+https://github.com/RobotNerd/rnfab
+```
+
+With `uv`, run this instead:
+
+```bash
+uv tool install git+https://github.com/RobotNerd/rnfab
+```
+
+To check that it is on the path, run:
+
+```bash
+rnfab --help
+```
+
 The plugin has two options:
 
 * `kaneo_url`: the Kaneo URL
@@ -60,6 +79,12 @@ claude plugin marketplace update rnfab
 
 ```bash
 claude plugin update rnfab@rnfab --scope user
+```
+
+Then upgrade the command, so it matches the plugin:
+
+```bash
+pipx upgrade rnfab
 ```
 
 Then start a new session. A running session keeps the version it started with.
@@ -248,17 +273,17 @@ EXPRESS_SERVER_URL=https://excalidraw.example.com EXCALIDRAW_NO_AUTOSTART=1 npx 
 
 Then ask the `draw` skill to re-render the diagram from its source.
 
-## Scripts and hooks
+## Commands and hooks
 
 | Name | Kind | What it does |
 |------|------|--------------|
-| `hooks/session_start.py` | SessionStart hook | Prints the in-progress and in-review tasks, so a new session knows where things stand |
-| `hooks/stop_notify.py` | Stop and StopFailure hook | Notifies with the session's state, including a usage limit and when it resets |
-| `lib/board.py` | script | Prints one line per open task: key, status, title, labels, open blockers, and id |
-| `lib/notify.py` | script | Sends a notification to Discord, with Telegram as the fallback |
-| `lib/reference_check.py` | script, CI | Fails when a committed file cites a tracker item |
-| `lib/svg_theme.py` | script | Makes an exported diagram SVG follow the viewer's light or dark mode |
-| `lib/validate_draft.py` | script | Checks task drafts against the task format |
+| `rnfab status` | SessionStart hook | Prints the in-progress and in-review tasks, so a new session knows where things stand |
+| `rnfab stop-notify` | Stop and StopFailure hook | Notifies with the session's state, including a usage limit and when it resets |
+| `rnfab board` | command | Prints one line per open task: key, status, title, labels, open blockers, and id |
+| `rnfab notify` | command | Sends a notification to Discord, with Telegram as the fallback |
+| `rnfab reference-check` | command, CI | Fails when a committed file cites a tracker item |
+| `rnfab svg-theme` | command | Makes an exported diagram SVG follow the viewer's light or dark mode |
+| `rnfab validate` | command | Checks task drafts against the task format |
 
 The hooks do nothing in a repo without `.rnfab/config.toml` or the older `.sdlc/config.toml`.
 

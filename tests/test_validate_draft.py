@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
-SCRIPT = ROOT / "lib/validate_draft.py"
+SCRIPT = [sys.executable, "-m", "rnfab", "validate"]
 STYLE_GUIDE = ROOT / "docs/guidelines/task-style.md"
 
 GOOD_DESCRIPTION = """\
@@ -70,7 +70,7 @@ def run_validator(tmp_path, tasks=(), deferred_items=()):
     draft = tmp_path / "draft.json"
     draft.write_text(json.dumps({"tasks": list(tasks), "deferred": list(deferred_items)}))
     return subprocess.run(
-        [sys.executable, str(SCRIPT), str(draft)],
+        [*SCRIPT, str(draft)],
         capture_output=True,
         check=False,
         text=True,
@@ -213,9 +213,7 @@ def test_draft_error_is_printed_when_the_file_is_not_valid_json(tmp_path):
     draft = tmp_path / "draft.json"
     draft.write_text("{not json")
 
-    result = subprocess.run(
-        [sys.executable, str(SCRIPT), str(draft)], capture_output=True, check=False, text=True, timeout=30
-    )
+    result = subprocess.run([*SCRIPT, str(draft)], capture_output=True, check=False, text=True, timeout=30)
 
     assert result.returncode == 1
     assert result.stdout.startswith("draft: invalid-json: ")
@@ -224,9 +222,7 @@ def test_draft_error_is_printed_when_the_file_is_not_valid_json(tmp_path):
 def test_ok_is_printed_when_a_valid_draft_is_passed_as_json_text():
     draft = json.dumps({"tasks": [task("a")], "deferred": []})
 
-    result = subprocess.run(
-        [sys.executable, str(SCRIPT), "--json", draft], capture_output=True, check=False, text=True, timeout=30
-    )
+    result = subprocess.run([*SCRIPT, "--json", draft], capture_output=True, check=False, text=True, timeout=30)
 
     assert result.returncode == 0, result.stdout
     assert json.loads(result.stdout) == {"ok": True}
@@ -237,7 +233,7 @@ def test_the_draft_is_saved_when_save_is_given_with_json_text(tmp_path):
     saved = tmp_path / ".rnfab/local/export-draft.json"
 
     result = subprocess.run(
-        [sys.executable, str(SCRIPT), "--save", str(saved), "--json", draft],
+        [*SCRIPT, "--save", str(saved), "--json", draft],
         capture_output=True,
         check=False,
         text=True,

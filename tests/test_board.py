@@ -7,12 +7,11 @@ import subprocess
 import sys
 from pathlib import Path
 
-from hooks import session_start
-from lib import board
+from rnfab import board, status
 
 ROOT = Path(__file__).resolve().parent.parent
-BOARD = ROOT / "lib/board.py"
-HOOK = ROOT / "hooks/session_start.py"
+BOARD = [sys.executable, "-m", "rnfab", "board"]
+HOOK = [sys.executable, "-m", "rnfab", "status"]
 
 CONFIG = """\
 config_version = 1
@@ -122,9 +121,7 @@ def test_a_missing_api_key_exits_1_and_names_it(tmp_path):
     (repo / ".env").write_text("DISCORD_WEBHOOK_URL=https://example.invalid\n")
     environment = {name: value for name, value in os.environ.items() if name != "KANEO_API_KEY"}
 
-    result = subprocess.run(
-        [sys.executable, str(BOARD)], capture_output=True, check=False, cwd=repo, env=environment, text=True
-    )
+    result = subprocess.run(BOARD, capture_output=True, check=False, cwd=repo, env=environment, text=True)
 
     assert result.returncode == 1
     assert "KANEO_API_KEY" in result.stderr
@@ -135,7 +132,7 @@ def test_the_hook_prints_nothing_outside_a_set_up_repo(tmp_path):
     (tmp_path / ".git").mkdir()
 
     result = subprocess.run(
-        [sys.executable, str(HOOK)],
+        HOOK,
         capture_output=True,
         check=False,
         cwd=tmp_path,
@@ -150,7 +147,7 @@ def test_the_hook_prints_nothing_outside_a_set_up_repo(tmp_path):
 
 def run_hook(repo, monkeypatch, capsys, api):
     monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps({"cwd": str(repo)})))
-    exit_code = session_start.main(api=api)
+    exit_code = status.main(api=api)
     return exit_code, capsys.readouterr().out
 
 
@@ -180,9 +177,9 @@ def test_the_hook_reports_a_board_it_cant_read_and_still_exits_0(tmp_path, monke
     assert output.startswith("rnfab couldn't read the Kaneo board at session start: KeyError")
 
 
-def test_hooks_file_runs_the_hook_on_session_start_from_the_plugin_root():
+def test_hooks_file_runs_the_hook_on_session_start_():
     hooks = json.loads((ROOT / "hooks/hooks.json").read_text())["hooks"]
 
     commands = [hook["command"] for entry in hooks["SessionStart"] for hook in entry["hooks"]]
 
-    assert commands == ['python3 "${CLAUDE_PLUGIN_ROOT}/hooks/session_start.py"']
+    assert commands == ["rnfab status"]

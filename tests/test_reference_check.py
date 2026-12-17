@@ -7,7 +7,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 # Built from parts, so this repo's own reference check doesn't flag this file.
 LEGACY_IDS = ["-".join(parts) for parts in (("TASK", "7"), ("EPIC", "001"), ("SPEC", "3"))]
-SCRIPT = ROOT / "lib/reference_check.py"
+SCRIPT = [sys.executable, "-m", "rnfab", "reference-check"]
 CONFIG = """\
 config_version = 1
 
@@ -32,9 +32,7 @@ def make_repo(tmp_path, files):
 
 
 def run_check(repo):
-    return subprocess.run(
-        [sys.executable, str(SCRIPT)], capture_output=True, check=False, cwd=repo, text=True, timeout=30
-    )
+    return subprocess.run(SCRIPT, capture_output=True, check=False, cwd=repo, text=True, timeout=30)
 
 
 def test_a_committed_task_key_is_reported_with_its_path_and_line(tmp_path):
@@ -98,4 +96,4 @@ def test_a_binary_file_is_skipped(tmp_path):
 def test_ci_runs_the_check():
     workflow = (ROOT / ".github/workflows/ci.yml").read_text()
 
-    assert "python lib/reference_check.py" in workflow
+    assert "rnfab reference-check" in workflow

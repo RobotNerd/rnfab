@@ -9,7 +9,7 @@ import time
 import urllib.error
 import urllib.request
 
-from lib.backends.interfaces import NotifierError
+from rnfab.backends.interfaces import NotifierError
 
 # Both services answered in about a second in testing. A hung send must not stall a skill.
 TIMEOUT_SECONDS = 10

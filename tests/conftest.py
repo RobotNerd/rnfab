@@ -1,11 +1,12 @@
-import sys
+import os
 from pathlib import Path
 
 import pytest
 from notify_fakes import FakeServer
 
-# Scripts import shared code as the `lib` package from the plugin root, so tests do too.
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+# Subprocesses run `python -m rnfab` from any directory, so they find the package from this checkout.
+ROOT = Path(__file__).resolve().parent.parent
+os.environ["PYTHONPATH"] = os.pathsep.join(filter(None, [str(ROOT), os.environ.get("PYTHONPATH")]))
 
 
 @pytest.fixture

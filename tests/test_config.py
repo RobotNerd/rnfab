@@ -2,7 +2,7 @@
 
 import pytest
 
-from lib.config import SUPPORTED_CONFIG_VERSION, ConfigError, load_config
+from rnfab.config import SUPPORTED_CONFIG_VERSION, ConfigError, load_config
 
 VALID_CONFIG = """\
 config_version = 1

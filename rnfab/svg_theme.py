@@ -70,7 +70,3 @@ def remove_background(text, root):
 def fail(message):
     print(message, file=sys.stderr)
     return 1
-
-
-if __name__ == "__main__":
-    sys.exit(main())

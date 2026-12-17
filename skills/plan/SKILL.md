@@ -1,7 +1,7 @@
 ---
 name: plan
 description: Turns an idea into Kaneo tasks, with an Outline spec when the work needs one. Use when the developer asks to plan, spec, design, scope, or break down a feature or a change, to add a task, or to continue or approve a plan.
-allowed-tools: Bash(python3 ${CLAUDE_PLUGIN_ROOT}/lib/notify.py *), Bash(python3 ${CLAUDE_PLUGIN_ROOT}/lib/validate_draft.py *)
+allowed-tools: Bash(rnfab notify *), Bash(rnfab validate *)
 model: opus
 ---
 
@@ -22,7 +22,7 @@ Interviews the developer, writes a spec when the work needs one, and creates the
 To stop, run the notify script, then say what you need, with the doc or task link, and end your turn:
 
 ```bash
-python3 ${CLAUDE_PLUGIN_ROOT}/lib/notify.py --skill plan --kind <ASK or STOP> --text "<what's needed>" --link "<url>"
+rnfab notify --skill plan --kind <ASK or STOP> --text "<what's needed>" --link "<url>"
 ```
 
 Stop for each interview round, for spec approval, for task review, and when a Kaneo or Outline call fails.
@@ -36,7 +36,7 @@ On "continue" or "approved", find the plan in progress in the collection's `spec
 3. **Draft.** Split the work into vertical slices, ordered so each comes after the slices it needs. A changed architecture gets a task that updates `docs/guidelines/architecture.md`. Write each task by `task-style.md`. Work the developer must do by hand becomes a manual task, written by the Manual template in `task-style.md`. A manual test makes a validation task, last, blocked by each task with one. Each Deferred item becomes a deferred task. Then run, with the draft as JSON on one line in single quotes, each `'` in it written as `\u0027`:
 
    ```bash
-   python3 ${CLAUDE_PLUGIN_ROOT}/lib/validate_draft.py --save .rnfab/local/<slug>-draft.json --json '<draft>'
+   rnfab validate --save .rnfab/local/<slug>-draft.json --json '<draft>'
    ```
 
    Fix every error it prints, and run it again until it prints `{"ok": true}`.

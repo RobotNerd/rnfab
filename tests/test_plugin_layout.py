@@ -2,6 +2,9 @@
 
 import json
 import re
+import subprocess
+import sys
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -72,7 +75,7 @@ def test_no_version_pins_the_installed_plugin():
 
 
 def test_standard_directories_and_hooks_file_exist():
-    for directory in ("skills", "lib/backends", "tests"):
+    for directory in ("skills", "rnfab/backends", "tests"):
         assert (ROOT / directory).is_dir(), f"{directory}/ is missing"
     assert "hooks" in load_json("hooks/hooks.json")
 
@@ -84,7 +87,7 @@ def test_hooks_run_only_session_start_and_the_stop_notification():
     for event in ("Stop", "StopFailure"):
         commands = [hook["command"] for group in hooks[event] for hook in group["hooks"]]
         assert len(commands) == 1
-        assert commands[0].endswith('hooks/stop_notify.py"')
+        assert commands[0] == "rnfab stop-notify"
 
 
 def test_no_project_mcp_file_at_the_root():
@@ -123,3 +126,48 @@ def test_migration_guide_has_the_reinstall_and_folder_move_steps():
     assert "claude plugin install rnfab@rnfab" in guide
     assert "git mv .sdlc .rnfab" in guide
     assert guide.count("```bash") >= 2
+
+
+def test_help_lists_the_subcommands():
+    result = subprocess.run([sys.executable, "-m", "rnfab", "--help"], capture_output=True, check=False, text=True)
+
+    assert result.returncode == 0
+    names = {line.split()[0] for line in result.stdout.split("commands:")[1].splitlines() if line.strip()}
+    assert {"board", "notify", "validate", "reference-check", "svg-theme", "status"} <= names
+
+
+def test_an_unknown_subcommand_exits_2():
+    result = subprocess.run([sys.executable, "-m", "rnfab", "nope"], capture_output=True, check=False, text=True)
+
+    assert result.returncode == 2
+    assert "unknown command 'nope'" in result.stderr
+
+
+def test_the_package_installs_the_rnfab_command():
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text())
+
+    assert project["project"]["scripts"] == {"rnfab": "rnfab.cli:main"}
+
+
+def test_nothing_runs_a_script_by_path():
+    # Skills, hooks, workflows, and docs call `rnfab <command>`. Only the migration guide names the old paths.
+    checked = [
+        *ROOT.glob("skills/**/*.md"),
+        *ROOT.glob("hooks/*.json"),
+        *ROOT.glob(".github/**/*.yml"),
+        ROOT / "README.md",
+    ]
+    checked += [path for path in ROOT.glob("docs/**/*.md") if path.name != "migrate-from-sdlc-llm.md"]
+    checked += [ROOT / ".claude/settings.json"]
+    for path in checked:
+        text = path.read_text()
+        assert not re.search(r"lib/\w+\.py|hooks/\w+\.py", text), f"{path} runs a script by path"
+        assert "lib/" not in text, f"{path} names lib/"
+
+
+def test_the_migration_guide_has_the_install_command_in_its_own_block():
+    guide = (ROOT / "docs/migrate-from-sdlc-llm.md").read_text()
+    readme = (ROOT / "README.md").read_text()
+
+    for text in (guide, readme):
+        assert re.search(r"^ *```bash\n *pipx install git\+https://github.com/RobotNerd/rnfab\n *```$", text, re.M)

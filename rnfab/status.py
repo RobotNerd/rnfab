@@ -9,13 +9,9 @@ import contextlib
 import io
 import json
 import sys
-from pathlib import Path
 
-PLUGIN_ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(PLUGIN_ROOT))
-
-from lib import board
-from lib.config import ConfigError, find_repo_root, load_config
+from rnfab import board
+from rnfab.config import ConfigError, find_repo_root, load_config
 
 HEADING = "Kaneo tasks in progress or needing review (key, status, title, labels, blockers, id):"
 STATUSES = "in-progress,in-review"
@@ -23,7 +19,7 @@ STATUSES = "in-progress,in-review"
 
 def main(api=None):
     try:
-        repo_root = find_repo_root(json.load(sys.stdin).get("cwd"))
+        repo_root = find_repo_root(hook_input().get("cwd"))
         load_config(repo_root)
     except (ConfigError, ValueError):
         return 0
@@ -44,5 +40,9 @@ def main(api=None):
     return 0
 
 
-if __name__ == "__main__":
-    sys.exit(main())
+def hook_input():
+    """Return the hook's JSON from stdin, or no input when run by hand with nothing piped in."""
+    if sys.stdin.isatty():
+        return {}
+    text = sys.stdin.read()
+    return json.loads(text) if text.strip() else {}
