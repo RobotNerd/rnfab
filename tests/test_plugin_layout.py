@@ -60,7 +60,7 @@ def test_marketplace_lists_the_plugin_at_the_repo_root():
 
 def test_plugin_manifest_points_at_the_github_repo_the_install_steps_use():
     repository = load_json(".claude-plugin/plugin.json")["repository"]
-    assert repository == "https://github.com/RobotNerd/sdlc-llm"
+    assert repository == "https://github.com/RobotNerd/rnfab"
 
 
 def test_no_version_pins_the_installed_plugin():
