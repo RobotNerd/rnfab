@@ -93,7 +93,10 @@ def parse_time(text):
 
 
 def open_tasks(api, settings):
-    """Return the lines for tasks waiting on the developer, and for tasks in progress."""
+    """Return the lines for tasks waiting on the developer, and for tasks in progress.
+
+    A manual or validation task with an open blocker isn't waiting on the developer yet.
+    """
     columns, tasks = board.read_board(api, settings["project_id"])
     open_statuses = [column["slug"] for column in columns if not column["isFinal"]] + [board.PLANNED]
     slug = settings.get("project_slug", "")
@@ -101,11 +104,21 @@ def open_tasks(api, settings):
     for task in sorted((task for task in tasks if task["status"] in open_statuses), key=lambda t: t["number"]):
         labels = {label["name"] for label in task.get("labels", [])}
         line = f"{board.task_key(slug, task['number'])} {task['title']}"
-        if task["status"] == WAITING_STATUS or labels & set(WAITING_LABELS):
+        if task["status"] == WAITING_STATUS or (labels & set(WAITING_LABELS) and not is_blocked(api, task)):
             waiting.append(line)
         elif task["status"] == IN_PROGRESS_STATUS:
             in_progress.append(line)
     return waiting, in_progress
+
+
+def is_blocked(api, task):
+    """A manual or validation task waits on the developer only once nothing open blocks it."""
+    return any(
+        relation["relationType"] == "blocks"
+        and relation["targetTaskId"] == task["id"]
+        and board.is_open(relation["sourceTask"])
+        for relation in api.task_relations(task["id"])
+    )
 
 
 def digest_text(merged, waiting, in_progress):

@@ -38,8 +38,8 @@ def pull(title, hours_ago):
 def kaneos():
     created = []
 
-    def make(tasks):
-        server = FakeKaneo(tasks)
+    def make(tasks, relations=()):
+        server = FakeKaneo(tasks, relations)
         created.append(server)
         return server
 
@@ -99,6 +99,26 @@ def test_lists_in_review_and_manual_tasks_under_one_heading(tmp_path, servers, k
     assert text.count("Waiting on you:") == 1
     waiting = text.split("Waiting on you:")[1]
     assert "EX-1 Task 1" in waiting and "EX-2 Task 2" in waiting and "EX-3 Task 3" in waiting
+
+
+def blocks(blocker, blocked):
+    return {"relationType": "blocks", "sourceTaskId": f"task-{blocker}", "targetTaskId": f"task-{blocked}"}
+
+
+def test_a_manual_or_validation_task_with_an_open_blocker_is_not_waiting(tmp_path, servers, kaneos):
+    discord = servers([(204, None)])
+    tasks = [
+        make_task(1, "in-progress"),
+        make_task(2, labels=("manual",)),
+        make_task(3, labels=("validation",)),
+        make_task(4, "done"),
+        make_task(5, labels=("manual",)),
+    ]
+    relations = [blocks(1, 2), blocks(1, 3), blocks(4, 5)]
+    run_digest(tmp_path, kaneos(tasks, relations), discord)
+    text = sent_text(discord)
+    assert "EX-2" not in text and "EX-3" not in text
+    assert "Waiting on you:\n- EX-5 Task 5" in text
 
 
 def test_lists_in_progress_tasks(tmp_path, servers, kaneos):

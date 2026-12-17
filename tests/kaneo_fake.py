@@ -119,4 +119,4 @@ class FakeKaneo:
 
     def summary(self, task_id):
         task = self.tasks[task_id]
-        return {"isCompleted": False, "number": task["number"], "status": task["status"]}
+        return {"isCompleted": task["status"] == "done", "number": task["number"], "status": task["status"]}
