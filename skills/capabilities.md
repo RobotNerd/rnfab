@@ -9,6 +9,7 @@ Skills name what they need done, not a runtime's tool. This table maps each capa
 | Start a child thread | `delegate_task`, with `target` naming the provider and model, and `isolation: "worktree"` for its own worktree | `Agent` | `spawn_agent` |
 | Wait for a child thread's result | The `delegate_task` result, following its `next` | The `Agent` result, or its task notification | `wait`, after `spawn_agent` |
 | Open a pull request | `pull_request_create` | `gh pr create`, through `Bash` | `gh pr create`, through the shell tool |
+| Link a pull request guide | The guide link from `write_pull_request_guides` | The pull request link | The pull request link |
 | Watch a pull request | `watch_pull_request` | Not available: poll with `gh pr checks` | Not available: poll with `gh pr checks` |
 | Load a skill | The skill tool | `Skill` | Reads `SKILL.md` from `.agents/skills` |
 

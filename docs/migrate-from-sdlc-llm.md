@@ -216,3 +216,27 @@ The skills no longer pin a model or name Claude Code's tools. They name capabili
    ```text
    Bash(rnfab preflight *)
    ```
+
+## Send DONE notifications and reply lines
+
+`rnfab notify` now has a `DONE` kind, and refuses an `ASK` that has no `--reply`. Upgrade the command, as in the install steps above. Then, in any script or hook of your own that calls `rnfab notify --kind ASK`, add `--reply "<the accepted answers>"`, or the call exits 1 and sends nothing. A `--kind DONE` call needs both `--link` and `--guide-link`.
+
+## Send a daily digest
+
+`rnfab digest` sends one notification listing the pull requests merged in the last 24 hours, the tasks waiting on you (In Review, and open `manual` and `validation` tasks), and the tasks In Progress. With nothing to list, it sends nothing. It needs `gh` on the path and signed in, and the Kaneo and notification settings that `rnfab notify` uses.
+
+1. Upgrade the command, as in the install steps above.
+
+2. Preview the message without sending it:
+
+   ```bash
+   rnfab digest --dry-run
+   ```
+
+3. To send it every day, schedule `rnfab digest` from the repo's directory, for example with cron.
+
+4. If a repo's `.claude/settings.json` lists the skills' commands, add this entry:
+
+   ```text
+   Bash(rnfab digest *)
+   ```

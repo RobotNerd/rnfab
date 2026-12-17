@@ -16,10 +16,10 @@ Reviews the open tasks, proposes changes in one numbered list, and makes only th
 
 ## Stop
 
-To stop, run the notify script, then say what you need, and end your turn:
+To stop, run the notify script, then say what you need, and end your turn. Every `ASK` passes `--reply`, listing the answers the developer can give in one line:
 
 ```bash
-rnfab notify --skill groom --kind <ASK or STOP> --text "<what's needed>"
+rnfab notify --skill groom --kind <ASK or STOP> --text "<what's needed>" --reply "<the accepted answers, such as yes, no, or skip>"
 ```
 
 ## Review
