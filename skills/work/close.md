@@ -2,7 +2,7 @@
 
 Runs after the review loop. Tool names for each capability are in `../capabilities.md`.
 
-A resumed batch whose branch already has an open pull request skips preflight, which would count that pull request against `open_pr_cap`, and the branch steps: read the board, then go straight to the watch and the fix steps below.
+A resumed batch whose branch already has an open pull request skips preflight, which would count that pull request against `open_pr_cap`. Read the board, check out the batch branch, then resume at Open step 3: add any missing task comments, request the guide again, and watch.
 
 ## Open
 
@@ -24,7 +24,7 @@ A resumed batch whose branch already has an open pull request skips preflight, w
 
 On a failed check, or a new review comment that asks for a change:
 
-1. Start one coder child thread in the batch branch's own checkout, not a new worktree, with the brief in `roles.md` minus its set-status step, so the tasks stay in in-review, the failed check's log, from the read-a-failed-check's-log capability, or the comment's text, file, and line, and the task keys the change belongs to.
+1. Check the batch branch is checked out, and check it out if not. Start one coder child thread in that checkout, not a new worktree, with the brief in `roles.md` minus its set-status step, so the tasks stay in in-review, the failed check's log, from the read-a-failed-check's-log capability, or the comment's text, file, and line, and the task keys the change belongs to.
 2. It fixes the cause, or answers why the comment is wrong, runs the batch checks in `roles.md`, at most `quality_gate_attempts` times, and commits on the batch branch with the task's key as the commit scope. Still failing, stop as the skill's quality-gate rule says.
 3. Push the batch branch, and keep watching. Send DONE again, with the same links, naming what was fixed or answered. Never reply on the pull request: the developer reads the answer in the notification.
 
@@ -39,7 +39,7 @@ On the merge wake, or when the developer says "merged":
    * Check the batch branch's tip matches the merged pull request's head commit, which `gh pr view <PR url> --json headRefOid` prints.
    * If the current checkout is on the batch branch, switch it to the default branch when no other worktree has that branch checked out, else detach it with `git switch --detach`.
    * Update the default branch where it's checked out, found with `git worktree list`: `git -C <that path> pull --ff-only`. When no worktree has it, `git fetch <remote> <default>:<default>`.
-   * Only when the tips matched, delete the local batch branch with `git branch -D`, since the merge is a squash. This is the one destructive step `work` takes without stopping. A branch already deleted is fine.
+   * Only when the tips matched, check the tip once more, then delete the local batch branch with `git branch -D <batch branch>`, since the merge is a squash. This is the one destructive step `work` takes without stopping. A branch already deleted is fine.
    * Run `git fetch --prune`.
 3. Move every task in the batch to done.
 4. For each task, read its epic: the key on a `subtask` relation with direction `from` in `rnfab kaneo get`. Read each of the epic's subtasks, the keys on its `subtask` relations with direction `to`. When every one is done or archived, move the epic to done.

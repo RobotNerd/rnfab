@@ -19,7 +19,7 @@ A tick is a scheduled `work` run that starts the next ready batch, or does nothi
 
 ## Pick rule
 
-The command takes the top To Do task, in board order, that has no open blocker, no `manual` label, and no subtasks of its own. When that task is in an epic, the batch is that epic's To Do tasks with no `manual` label, keeping only those whose open blockers are all in the batch. Otherwise the batch is that task alone.
+The command takes the top To Do task, in board order, that has no open blocker, no `manual` label, and no subtasks of its own. When that task is in an epic, the batch is that epic's To Do tasks with no `manual` label, walked in board order, admitting a task only when every open blocker of it was admitted before it. A task in a blocker cycle is never admitted. Otherwise the batch is that task alone.
 
 ## Start
 
