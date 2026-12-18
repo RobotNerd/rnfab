@@ -10,7 +10,7 @@ The developer chooses them in the thread, never in config or on tasks.
 
 ### Recipes
 
-A recipe is a set of the three roles. They name model families, not versions: use the newest version of the family that the list-providers capability shows. A family it doesn't show is unavailable.
+A recipe is a set of the three roles. They name model families, not versions: use the newest version of the family that the list-providers capability shows. The list can be partial: search it for a family it doesn't show, and only a family the search doesn't find is unavailable.
 
 | Orchestrator | Coder | Reviewer |
 |--------------|-------|----------|
