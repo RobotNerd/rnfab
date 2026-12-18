@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "rnfab"
 version = "2.0.0.dev0"
-description = "Claude Code plugin for a solo, LLM-driven SDLC on Kaneo and Outline."
+description = "A software factory for one developer, with tasks in Kaneo and docs in Outline."
 requires-python = ">=3.11"
 dependencies = []
 

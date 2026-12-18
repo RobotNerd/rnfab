@@ -300,3 +300,37 @@ Bash(rnfab preflight *)
    ```text
    Bash(rnfab next-batch)
    ```
+
+## Create the T3 schedules
+
+Three T3 Code schedules run the factory: the tick, a watchdog for coder and reviewer threads that run too long, and the daily digest. Do this once per repo, after the steps above.
+
+1. Optionally, change the defaults. These go at the top level of `.rnfab/config.toml`, above the first `[section]`. If a key is already there, such as `open_pr_cap` from an earlier step, change its value instead of adding it again: a repeated key makes the file invalid. `rnfab` reads `open_pr_cap`; only the schedule prompts read the other two:
+
+   ```toml
+   open_pr_cap = 2
+   tick_interval_minutes = 60
+   worker_timeout_minutes = 60
+   ```
+
+2. If the config sets `stop_hook = true` under `[notify]`, turn it off, or the Stop hook sends a message each time a scheduled turn ends on Claude. To keep it, run the watchdog and digest threads on another provider:
+
+   ```toml
+   stop_hook = false
+   ```
+
+3. Remove any other schedule you set up for `rnfab digest`, such as a cron entry, so it isn't sent twice.
+
+4. In T3 Code, start three threads in the repo's project, in its main checkout and not a worktree. Paste one prompt into each, from the README's [Schedules](../README.md#schedules) section: Tick, Watchdog, and Digest.
+
+5. Check them. In any of the three threads, send:
+
+   ```text
+   List this project's scheduled tasks, with each one's schedule and next run time.
+   ```
+
+   A good result lists `rnfab tick`, `rnfab watchdog`, and `rnfab digest`.
+
+## Use the skills from Codex or OpenCode
+
+The skills also install into Codex and OpenCode. This is optional, and the Claude Code plugin needs no step. Follow `adapters/codex/README.md` or `adapters/opencode/README.md`, once per machine.
