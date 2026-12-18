@@ -2,21 +2,37 @@
 
 How rnfab is built, where new code goes, and the decisions behind it.
 
+## Contents
+
+* What it is
+* Components
+* Per-repo files
+* Where state lives
+* Repo layout
+* Command rules
+* Key decisions
+
 ## What it is
 
-A plugin for one developer, with runtime-neutral skills: four skills that plan, groom, implement, and draw. Tasks live in Kaneo. Specs and questions docs live in Outline. Each project's repo holds its code, tests, config, and guideline docs.
+A software factory for one developer. It turns an idea into a reviewed pull request, and needs the developer only to approve large specs, do physical or privileged work, answer what only they can decide, and merge. Four skills hold the judgment, and the `rnfab` command does the exact work.
+
+It installs into any agent runtime: Claude Code, Codex, and OpenCode. T3 Code is the preferred place to run them, because it adds agents from other providers, schedules, and pull request watching. Without it, the skills still run, with the limits listed in `skills/capabilities.md`.
+
+Tasks live in Kaneo. Specs and questions docs live in Outline. Each project's repo holds its code, tests, config, and guideline docs.
 
 ## Components
 
 | Component | Role |
 |-----------|------|
-| Skills (`skills/<name>/SKILL.md`) | Judgment. `plan` turns an idea into tasks, `groom` reviews the backlog, `work` implements a batch of tasks, and `draw` makes a diagram. Each states its goal, its hard rules, and when to stop. |
+| Skills (`skills/<name>/SKILL.md`) | Judgment. `plan` turns an idea into tasks, `groom` reviews the backlog, `work` implements a batch of tasks, has it reviewed, and opens its pull request, and `draw` makes a diagram. Each states its goal, its hard rules, and when to stop. |
+| Capability table (`skills/capabilities.md`) | Maps each capability a skill names, such as starting a child thread, to its tool in T3 Code, Claude Code, Codex, and OpenCode. Skills name no runtime's tools for these. |
 | The `rnfab` command (`rnfab/`) | Work that must be exact, or would load a large payload into context. A stdlib Python package, installed once per machine with `pipx` or `uv tool`, with one subcommand per job. |
 | Notifiers (`rnfab/backends/`) | Discord and Telegram senders for `rnfab notify`, behind the `Notifier` interface. |
 | Kaneo client (`rnfab/backends/kaneo.py`, `rnfab/backends/rest.py`) | Kaneo's REST API, for `rnfab kaneo` and `rnfab board`. Skills change Kaneo only through these commands. |
-| Hooks (`hooks/hooks.json`) | `rnfab status` runs on SessionStart, and puts the in-progress and in-review tasks in the session's context. `rnfab stop-notify` runs on Stop and StopFailure, and notifies with the session's state. |
-| Adapters (`adapters/<runtime>/`) | What Codex and OpenCode need to run the skills: the MCP config snippet, and the steps that link `skills/` into the runtime's skills folder. The Claude Code plugin stays at the repo root, because a plugin manifest can't name a skills folder outside its own. |
-| MCP config (`mcp.json`) | Declares the `kaneo` and `outline` MCP servers, each reached over HTTP, with URLs from the plugin's `userConfig`. The manifest names it, because a root `.mcp.json` would also load as the repo's own project MCP config. |
+| Claude Code plugin (`.claude-plugin/`, `hooks/`, `mcp.json`) | The manifests, hooks, and MCP config for Claude Code. They stay at the repo root, because a plugin manifest can't name a skills folder outside its own. |
+| Hooks (`hooks/hooks.json`) | Claude Code only. `rnfab status` runs on SessionStart, and puts the in-progress and in-review tasks in the session's context. `rnfab stop-notify` runs on Stop and StopFailure, and notifies with the session's state. |
+| Adapters (`adapters/<runtime>/`) | What Codex and OpenCode need to run the skills: the MCP config snippet, and the steps that link `skills/` into the runtime's skills folder. |
+| MCP config (`mcp.json`) | Claude Code only. Declares the `kaneo` and `outline` MCP servers, each reached over HTTP, with URLs from the plugin's `userConfig`. The manifest names it, because a root `.mcp.json` would also load as the repo's own project MCP config. |
 
 ### Subcommands
 
@@ -37,9 +53,9 @@ A plugin for one developer, with runtime-neutral skills: four skills that plan, 
 
 ## Per-repo files
 
-A project using the plugin keeps everything unique to it in its own repo. The skills read only these:
+A project using rnfab keeps everything unique to it in its own repo. The skills read only these:
 
-* `.env`: the Kaneo API key, the notification tokens, and the Telegram chat id, which isn't a secret. Read only by scripts. A git worktree without its own `.env` uses the main checkout's.
+* `.env`: the Kaneo and Outline API keys, the notification tokens, and the Telegram chat id, which isn't a secret. Read only by scripts. A git worktree without its own `.env` uses the main checkout's.
 * `.rnfab/config.toml`: the Kaneo project, the Outline collection, and repo settings such as the check commands.
 * `AGENTS.md`: the project's rules and checks. `CLAUDE.md` imports it with `@AGENTS.md`.
 * `docs/guidelines/`: the project's guideline docs, with fixed file names.
@@ -48,29 +64,43 @@ A project using the plugin keeps everything unique to it in its own repo. The sk
 
 | State | Owner |
 |-------|-------|
-| Tasks, epics, deferred work, status, order, dependencies, task comments | Kaneo |
+| Tasks, epics, deferred work, status, order, dependencies, task comments, and a batch's coder, reviewer, and review rounds | Kaneo |
 | Specs and questions docs | Outline |
 | Code, tests, config, guideline docs | The repo |
 | Drafts and other scratch state | `.rnfab/local/` (gitignored) |
 | Secrets | `.env` (gitignored), read only by scripts |
 
-Kaneo carries a batch's state between sessions: a new session resumes from the tasks' statuses. The only links between Kaneo and the repo are task keys in commit messages. Committed files never cite tracker items.
+Kaneo is the only source of a batch's state. A new session resumes from the tasks' statuses, and from the comments on the batch's first task, which name the coder and reviewer and list each review round. T3 Code owns threads, schedules, and pull request watches. They aren't durable state: a new session resumes a batch without them.
+
+Task keys link the repo to Kaneo. They appear only in commit messages and pull requests. Committed files never cite tracker items.
 
 ## Repo layout
 
 ```
-.claude-plugin/        plugin and marketplace manifests
-adapters/<runtime>/    Codex and OpenCode: MCP config snippet and install steps
-docs/diagrams/         diagrams
+.claude/               Claude Code settings for working on this repo
+.claude-plugin/        Claude Code plugin and marketplace manifests
+.env.example           the keys a repo's .env needs
+.github/workflows/     CI: the reference check and the tests
+.gitignore             ignored files, such as .env and .rnfab/local/
+.rnfab/config.toml     this repo's own rnfab config
+AGENTS.md              this repo's rules and checks, for every runtime
+CLAUDE.md              imports AGENTS.md, for Claude Code
+README.md              install, setup, commands, and schedules
+adapters/codex/        Codex: MCP config snippet and install steps
+adapters/opencode/     OpenCode: MCP config snippet and install steps
 docs/guidelines/       guideline docs
-hooks/                 plugin hooks
+docs/migrate-from-sdlc-llm.md  steps to move a repo from sdlc-llm to rnfab
+hooks/                 Claude Code plugin hooks
+mcp.json               Kaneo and Outline MCP servers for the Claude Code plugin
+pyproject.toml         the rnfab package, its dev dependencies, and tool settings
 rnfab/                 the rnfab command: one module per subcommand, config, .env loader
 rnfab/backends/        notifiers and the Kaneo REST client
-mcp.json               Kaneo and Outline MCP servers
-skills/<name>/         SKILL.md
-skills/capabilities.md the capability table: each capability's tool in T3 Code, Claude Code, Codex, and OpenCode
-tests/                 command tests and fakes
+skills/<name>/         SKILL.md, and the files it reads for a step
+skills/capabilities.md the capability table
+tests/                 command, plugin, and guideline tests, and fakes
 ```
+
+Diagrams for repo docs go in `docs/diagrams/`, which the first one creates. `documentation-style.md` has the paths.
 
 Shared code lives only in `rnfab/`. `rnfab/cli.py` maps each subcommand to its module's `main`. Skills, hooks, and CI call `rnfab <command>`, never a file path.
 
@@ -83,10 +113,15 @@ Shared code lives only in `rnfab/`. `rnfab/cli.py` maps each subcommand to its m
 
 ## Key decisions
 
-* **Built for one developer.** No backend abstraction and no install path for other people. Kaneo and Outline are the only backends. Skills change Kaneo with `rnfab kaneo` and use the Outline MCP tools.
+* **One developer, any runtime.** rnfab supports no other people's installs, and Kaneo and Outline are the only backends. The skills use one format and name capabilities, so any agent runtime can run them.
 * **A real tracker, not files in the repo.** A markdown tracker needed a generator and hooks just to stay consistent, and its archives went stale.
-* **Short skills, scripts for exact work.** A skill states the goal, the hard rules, and when to stop, and leaves the tool calls to Claude. A step becomes a script only when it must be exact or cheap.
-* **A pull request per batch, merged by the developer.** `work` commits each task on one branch and opens one pull request. Skills never push to the default branch or merge.
-* **A child thread per task,** so the main session holds only short summaries and stays cheap.
-* **Diagrams render on the dev machine.** The `draw` skill runs a pinned `mcp-excalidraw-server` through `npx`, so concurrent sessions share no scene. This is the plugin's first dependency outside Python, and it needs Node 20 or later.
+* **Scripts own Kaneo access.** Skills read and change Kaneo only with `rnfab kaneo` and `rnfab board`, which use the REST API and the `.env` key. An expired Kaneo MCP sign-in can't stop a skill. The Kaneo MCP server stays for the developer's own requests. Skills use the Outline MCP tools for docs.
+* **Short skills, scripts for exact work.** A skill states the goal, the hard rules, and when to stop, and leaves the tool calls to the agent. A step becomes a script only when it must be exact or cheap.
+* **Risk tiers set the gates.** `plan` labels each lone task or epic `tier-s`, `tier-m`, or `tier-l`. Small and medium work goes to To Do with no approval stop. Only large work waits for spec approval and task review. `task-style.md` has the tier table.
+* **Roles are chosen in the thread.** The coder is the agent the developer starts the thread with, and the request can name the reviewer. Neither goes in config or on task labels, so switching needs no edit. `work` records both in a task comment.
+* **A coder thread per task, in its own worktree.** Unblocked tasks build in parallel, and the main session holds only short summaries and stays cheap.
+* **A reviewer on another agent.** Before the pull request opens, an agent from another provider looks for reasons not to merge, for up to 3 rounds. The same provider reviews only when the request names it. A reviewer on another provider needs T3 Code; without one, the pull request says the cross-agent review didn't run.
+* **A pull request per batch, merged by the developer.** `work` commits each task on one branch and opens one pull request. Skills never push to the default branch or merge. After the merge, `work` cleans up the branch and closes the tasks and a finished epic.
+* **Scheduled runs, with a cap.** A T3 Code schedule starts the next ready batch. It starts none while a batch is building or the open agent pull requests are at `open_pr_cap`, so unreviewed work doesn't pile up.
+* **Diagrams render on the dev machine.** The `draw` skill runs a pinned `mcp-excalidraw-server` through `npx`, so concurrent sessions share no scene. It needs Node 20 or later.
 * **Guidelines in each repo,** so each project can differ, and reading one is a cheap local read.
