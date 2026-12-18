@@ -1,0 +1,8 @@
+# The Kaneo and Outline MCP servers for Codex. Add these tables to ~/.codex/config.toml,
+# and replace both URLs. Keep the /api/mcp and /mcp paths.
+
+[mcp_servers.kaneo]
+url = "https://kaneo.example.com/api/mcp"
+
+[mcp_servers.outline]
+url = "https://outline.example.com/mcp"

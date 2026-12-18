@@ -15,6 +15,7 @@ A plugin for one developer, with runtime-neutral skills: four skills that plan, 
 | Notifiers (`rnfab/backends/`) | Discord and Telegram senders for `rnfab notify`, behind the `Notifier` interface. |
 | Kaneo client (`rnfab/backends/kaneo.py`, `rnfab/backends/rest.py`) | Kaneo's REST API, for `rnfab kaneo` and `rnfab board`. Skills change Kaneo only through these commands. |
 | Hooks (`hooks/hooks.json`) | `rnfab status` runs on SessionStart, and puts the in-progress and in-review tasks in the session's context. `rnfab stop-notify` runs on Stop and StopFailure, and notifies with the session's state. |
+| Adapters (`adapters/<runtime>/`) | What Codex and OpenCode need to run the skills: the MCP config snippet, and the steps that link `skills/` into the runtime's skills folder. The Claude Code plugin stays at the repo root, because a plugin manifest can't name a skills folder outside its own. |
 | MCP config (`mcp.json`) | Declares the `kaneo` and `outline` MCP servers, each reached over HTTP, with URLs from the plugin's `userConfig`. The manifest names it, because a root `.mcp.json` would also load as the repo's own project MCP config. |
 
 ### Subcommands
@@ -59,6 +60,7 @@ Kaneo carries a batch's state between sessions: a new session resumes from the t
 
 ```
 .claude-plugin/        plugin and marketplace manifests
+adapters/<runtime>/    Codex and OpenCode: MCP config snippet and install steps
 docs/diagrams/         diagrams
 docs/guidelines/       guideline docs
 hooks/                 plugin hooks
@@ -66,7 +68,7 @@ rnfab/                 the rnfab command: one module per subcommand, config, .en
 rnfab/backends/        notifiers and the Kaneo REST client
 mcp.json               Kaneo and Outline MCP servers
 skills/<name>/         SKILL.md
-skills/capabilities.md the capability table: each capability's tool in T3 Code, Claude Code, and Codex
+skills/capabilities.md the capability table: each capability's tool in T3 Code, Claude Code, Codex, and OpenCode
 tests/                 command tests and fakes
 ```
 

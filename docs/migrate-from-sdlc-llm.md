@@ -300,3 +300,7 @@ Bash(rnfab preflight *)
    ```text
    Bash(rnfab next-batch)
    ```
+
+## Use the skills from Codex or OpenCode
+
+The skills also install into Codex and OpenCode. This is optional, and the Claude Code plugin needs no step. Follow `adapters/codex/README.md` or `adapters/opencode/README.md`, once per machine.
