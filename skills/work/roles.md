@@ -40,7 +40,7 @@ A role named by the request or a `Roles:` comment is *named*; one from a recipe 
 |------|-------|------------|
 | Recipe's coder, unavailable or can't start | ASK | The session's model, said in the body |
 | Named coder, unavailable or can't start | ASK | ASK |
-| Recipe's reviewer, unavailable or on the coder's provider | The first provider other than the coder's, in the order Codex, Claude, OpenCode, whose model for the role is in the recipes and available; reaching OpenCode, or none, is an ASK | Reviews if it can start, which may include another provider in OpenCode; otherwise no review loop, said in the body |
+| Recipe's reviewer, unavailable, can't start, or on the coder's provider | The first provider other than the coder's, in the order Codex, Claude, OpenCode, whose model for the role is in the recipes and available; reaching OpenCode, or none, is an ASK | No review loop, said in the body |
 | Named reviewer, unavailable or can't start | ASK | ASK |
 | Named reviewer on the coder's provider | Reviews, said in the body | Reviews, said in the body |
 

@@ -37,7 +37,7 @@ After a batch's checks pass, `work` starts a reviewer child thread on a differen
 * The loop runs at most 3 rounds. A round with no `important` finding ends it.
 * After 3 rounds with an `important` finding open, the pull request opens with the open findings at the top of its body, and the notification is an ASK naming them.
 * Nits go in the pull request body and never start a round.
-* A reviewer the runtime can't start means no review loop, as `roles.md` says. The body says the review didn't run.
+* When `roles.md` ends with no reviewer, no review loop runs, and the body says so. A reviewer the request names that can't start is an ASK instead.
 
 ## Excluded
 
