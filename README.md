@@ -293,6 +293,7 @@ Then ask the `draw` skill to re-render the diagram from its source.
 | `rnfab stop-notify` | Stop and StopFailure hook | Notifies with the session's state, including a usage limit and when it resets |
 | `rnfab board` | command | Prints one line per open task: key, status, title, labels, open blockers, and id |
 | `rnfab kaneo` | command | Reads and changes Kaneo tasks by key, with the `.env` API key, and prints JSON: `get`, `set-status`, `comment`, `label`, `relate`, `create`, `position`, and `describe` |
+| `rnfab next-batch` | command | Prints the next ready batch's task keys for a scheduled `work` run, or why it starts none: a batch is building, the open agent pull request cap is reached, or no To Do task is ready |
 | `rnfab notify` | command | Sends an ASK, DIGEST, DONE, or STOP notification to Discord, with Telegram as the fallback |
 | `rnfab digest` | command | Sends one notification of the pull requests merged in the last 24 hours, the tasks waiting on you, and the tasks in progress, or nothing when all are empty |
 | `rnfab preflight` | command | Checks that a batch can run unattended: the Kaneo, Outline, and `gh` sign-ins, the check commands, manual blockers, and the open agent pull request cap |
@@ -333,13 +334,14 @@ The hooks do nothing in a repo without `.rnfab/config.toml` or the older `.sdlc/
    /rnfab:work KEY-12 KEY-13 KEY-14
    ```
 
-6. Review and merge the pull request on GitHub, then type:
+6. Review and merge the pull request on GitHub. In T3 Code, the skill watches the pull
+   request: it fixes failed checks and review comments on the branch, and on the merge it
+   updates `main`, deletes the branch, and moves the tasks, and a finished epic, to done.
+   In other runtimes, type this after merging, to run the same steps:
 
    ```text
    merged
    ```
-
-   The skill updates `main`, deletes the branch, and moves the tasks to done.
 
 ### Groom the backlog
 

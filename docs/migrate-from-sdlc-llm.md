@@ -271,3 +271,32 @@ Bash(rnfab preflight *)
 * With none named, `work` uses the first available provider other than the thread's own, and stops with an ASK when there is none.
 * A reviewer on the thread's own provider runs only when the request names it, and the pull request body says so.
 * Outside T3 Code, a reviewer on another provider can't run, and the pull request body says the cross-agent review didn't run.
+
+## Close merged pull requests without a message
+
+`work` now requests a pull request guide, sends DONE, and watches the pull request. In T3 Code, a failed check or a review comment starts a fix on the batch branch, and the merge runs the close steps: pull the default branch, delete the batch branch, and move the tasks, and an epic whose subtasks are all done, to done. Each task gets one comment with the pull request link, instead of a summary. No config or label changes.
+
+* In Claude Code and Codex, which can't watch a pull request, type `merged` after merging, as before.
+* The fix and close steps run `gh pr checks`, `gh pr view`, and `gh run view` outside T3 Code. Check that `gh` is signed in:
+
+  ```bash
+  gh auth status
+  ```
+
+## Let a scheduled run start the next batch
+
+`work` now takes a tick: a run whose prompt says `tick`, such as `/rnfab:work tick, review with codex`. It runs `rnfab next-batch`, and starts a batch only when no task is In Progress, the open agent pull requests are under `open_pr_cap`, and a To Do task is ready. Otherwise it changes nothing and sends nothing. No config or label changes.
+
+1. Upgrade the command, as in the install steps above.
+
+2. Check it from the repo's root. It prints `{"keys": [...]}`, with an empty list and a reason when no batch would start:
+
+   ```bash
+   rnfab next-batch
+   ```
+
+3. If a repo's `.claude/settings.json` lists the skills' commands, add this entry:
+
+   ```text
+   Bash(rnfab next-batch)
+   ```
