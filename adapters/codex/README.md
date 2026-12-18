@@ -5,7 +5,7 @@ Install the `rnfab` command first, as in the repo's `README.md`.
 
 ## Install the skills
 
-1. Clone the repo:
+1. Clone the repo. Skip this if the clone is already there for OpenCode:
 
    ```bash
    git clone https://github.com/RobotNerd/rnfab ~/.local/share/rnfab

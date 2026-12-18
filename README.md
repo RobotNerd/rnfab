@@ -76,7 +76,8 @@ The plugin brings its own Kaneo and Outline MCP servers. A repo needs no `mcp.js
 
 ### Codex
 
-Clone the repo, and link its `skills` folder into your Codex skills:
+Clone the repo, unless the clone is already there for OpenCode, and link its `skills` folder into
+your Codex skills:
 
 ```bash
 git clone https://github.com/RobotNerd/rnfab ~/.local/share/rnfab
