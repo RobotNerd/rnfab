@@ -32,12 +32,8 @@ remote = "origin"
 test_command = ".venv/bin/python -m pytest"
 # Under .rnfab/local/, which is gitignored, so throwaway tests are never committed.
 throwaway_test_dir = ".rnfab/local/throwaway-tests"
-# Minutes between ticks. Read only by the README's Tick prompt, when it creates the schedule.
-tick_interval_minutes = 60
 # Stops a runaway batch before it costs too much. Tune it after a few batches.
 token_budget_per_batch = 5000000
-# A coder or reviewer thread running longer than this gets an ASK. Read only by the README's Watchdog prompt.
-worker_timeout_minutes = 60
 
 [kaneo]
 columns = { done = "b10naj12e54evkyddorvuy5c", "in-progress" = "pv4c9cppnblarlchi41bhwhu", "in-review" = "p6zh3etyzpx4y70wwkj5zygf", "to-do" = "xngc7jxpyyojj8we0c14rroc" }

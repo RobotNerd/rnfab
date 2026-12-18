@@ -1,4 +1,4 @@
-"""Send one ASK, DIGEST, DONE, or STOP notification to the primary channel, or to the failover when it fails.
+"""Send one ASK, DONE, or STOP notification to the primary channel, or to the failover when it fails.
 
 A failed notification never blocks a skill: every failure is a warning on stderr,
 and the exit code is 0. A call missing what its kind needs exits 1 and sends nothing.
@@ -17,7 +17,7 @@ from rnfab.backends.telegram import DEFAULT_API_URL, TelegramNotifier
 from rnfab.config import ConfigError, find_repo_root, load_config
 from rnfab.env import EnvError, find_env_path, load_env, require_secret
 
-KINDS = ("ASK", "DIGEST", "DONE", "STOP")
+KINDS = ("ASK", "DONE", "STOP")
 # The Stop hook skips its own message while this exists.
 MARKER_PATH = ".rnfab/local/notify-sent"
 DEFAULT_EMOJI = "⚙️"

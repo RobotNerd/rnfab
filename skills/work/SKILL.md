@@ -1,7 +1,7 @@
 ---
 name: work
-description: Implements a batch of Kaneo To Do tasks on one branch and opens one pull request for it. Use when the developer asks to work, implement, build, or do one or more tasks by key, to start or resume a batch, says "merged" after merging a batch's pull request, or a scheduled run asks for a tick.
-allowed-tools: Bash(rnfab board*), Bash(rnfab kaneo *), Bash(rnfab next-batch), Bash(rnfab notify *), Bash(rnfab preflight *), Bash(rnfab reference-check)
+description: Implements a batch of Kaneo To Do tasks on one branch and opens one pull request for it. Use when the developer asks to work, implement, build, or do one or more tasks by key, to start or resume a batch, or says "merged" after merging a batch's pull request.
+allowed-tools: Bash(rnfab board*), Bash(rnfab kaneo *), Bash(rnfab notify *), Bash(rnfab preflight *), Bash(rnfab reference-check)
 ---
 
 # work
@@ -53,7 +53,3 @@ Roles, the coder brief, and the merge rules are in `roles.md`; read it first.
 ## Watch and close
 
 Read `close.md` first. A failed check or a new review comment on the watched pull request starts a coder fix on the batch branch. The merge, or the developer saying "merged" on a runtime with no watch, runs its close steps: pull the default branch, delete the batch branch, move the tasks to done, and move an epic to done with its last open subtask.
-
-## Tick
-
-A scheduled run whose prompt says `tick`, such as `/rnfab:work tick, review with codex`, reads `tick.md` first. With a task In Progress, the open agent pull requests at `open_pr_cap`, or no unblocked, non-manual To Do task, it changes nothing, sends no notification, and ends the turn. Otherwise it runs the batch steps on the top unblocked, non-manual To Do tasks of one epic, or the top lone task, with the reviewer the prompt names.

@@ -240,3 +240,32 @@ def test_ask_exits_1_and_sends_nothing_when_reply_is_missing(tmp_path, servers):
     assert discord.requests == []
     assert telegram.requests == []
     assert not (repo / MARKER).exists()
+
+
+def test_digest_exits_2_and_sends_nothing_because_the_kind_was_removed(tmp_path, servers):
+    discord, telegram = servers([(204, None)]), servers([(200, {"ok": True})])
+    repo = make_repo(tmp_path, telegram.url)
+
+    result = run_notify(repo, discord, "--kind", "DIGEST", "--text", "merged and waiting")
+
+    assert result.returncode == 2
+    assert "invalid choice: 'DIGEST'" in result.stderr
+    assert discord.requests == []
+    assert telegram.requests == []
+    assert not (repo / MARKER).exists()
+
+
+def test_each_remaining_kind_is_sent_once(tmp_path, servers):
+    discord, telegram = servers([(204, None)] * 3), servers([(200, {"ok": True})])
+    repo = make_repo(tmp_path, telegram.url)
+    extra = {"ASK": ["--reply", "a or b"], "DONE": ["--link", LINK, "--guide-link", LINK], "STOP": []}
+
+    for kind, arguments in extra.items():
+        result = run_notify(repo, discord, "--kind", kind, "--text", "message", *arguments)
+        assert result.returncode == 0, result.stderr
+
+    assert [request["json"]["content"].split(": ")[0].split(" · ")[2] for request in discord.requests] == [
+        "ASK",
+        "DONE",
+        "STOP",
+    ]
