@@ -1,7 +1,8 @@
 # rnfab
 
-A Claude Code plugin for a solo developer who builds software with an LLM. Its skills plan
-work, groom the backlog, and implement batches of tasks, from branch to pull request.
+Skills for a solo developer who builds software with an LLM, for Claude Code, Codex, and
+OpenCode. They plan work, groom the backlog, and implement batches of tasks, from branch to
+pull request.
 
 Tasks live in [Kaneo](https://kaneo.app), a self-hosted tracker. Specs and questions docs
 live in [Outline](https://www.getoutline.com), a self-hosted wiki. Notifications for anything
@@ -10,18 +11,12 @@ and merges every pull request; the skills never push to `main` or merge.
 
 ## Install
 
-Install the plugin once per machine, at user scope, from the marketplace on GitHub:
+Install the `rnfab` command, then the skills for each runtime you use. Each step is once per
+machine.
 
-```bash
-claude plugin marketplace add RobotNerd/rnfab
-```
+### The rnfab command
 
-```bash
-claude plugin install rnfab@rnfab --scope user
-```
-
-The skills and hooks call the `rnfab` command, so install it too, once per machine. It needs
-Python 3.11 or later and `pipx`:
+The skills and hooks call the `rnfab` command. It needs Python 3.11 or later and `pipx`:
 
 ```bash
 pipx install git+https://github.com/RobotNerd/rnfab
@@ -37,6 +32,27 @@ To check that it is on the path, run:
 
 ```bash
 rnfab --help
+```
+
+Diagrams need Node 20 or later, because the `draw` skill runs `npx`. To check the version, run:
+
+```bash
+node --version
+```
+
+An Excalidraw canvas is optional. It is only for editing a diagram by hand, as the
+[Edit a diagram by hand](#edit-a-diagram-by-hand) section describes.
+
+### Claude Code
+
+Install the plugin at user scope, from the marketplace on GitHub:
+
+```bash
+claude plugin marketplace add RobotNerd/rnfab
+```
+
+```bash
+claude plugin install rnfab@rnfab --scope user
 ```
 
 The plugin has two options:
@@ -58,18 +74,49 @@ The plugin brings its own Kaneo and Outline MCP servers. A repo needs no `mcp.js
 `.mcp.json` for them. The skills change Kaneo only with `rnfab kaneo`, which uses the API key in
 `.env`, so an expired MCP sign-in doesn't stop them. The Kaneo MCP server stays for your own requests.
 
-Diagrams need Node 20 or later, because the `draw` skill runs `npx`. To check the version, run:
+### Codex
+
+Clone the repo, and link its `skills` folder into your Codex skills:
 
 ```bash
-node --version
+git clone https://github.com/RobotNerd/rnfab ~/.local/share/rnfab
 ```
 
-An Excalidraw canvas is optional. It is only for editing a diagram by hand, as the
-[Edit a diagram by hand](#edit-a-diagram-by-hand) section describes.
+```bash
+mkdir -p ~/.agents/skills
+```
+
+```bash
+ln -sfn ~/.local/share/rnfab/skills ~/.agents/skills/rnfab
+```
+
+Then follow [adapters/codex/README.md](adapters/codex/README.md) to check the skills, add the
+Kaneo and Outline MCP servers, and let `rnfab` use the network. Start a skill with `$`, such as
+`$rnfab:groom`.
+
+### OpenCode
+
+Clone the repo, unless the clone is already there for Codex, and link its `skills` folder into
+your OpenCode skills:
+
+```bash
+git clone https://github.com/RobotNerd/rnfab ~/.local/share/rnfab
+```
+
+```bash
+mkdir -p ~/.config/opencode/skills
+```
+
+```bash
+ln -sfn ~/.local/share/rnfab/skills ~/.config/opencode/skills/rnfab
+```
+
+Then follow [adapters/opencode/README.md](adapters/opencode/README.md) to check the skills and
+add the Kaneo and Outline MCP servers. Start a skill with `@`, such as `@groom`.
 
 ### Upgrade
 
-Auto-update brings each merge to `main` to the install in the background. Without running
+In Claude Code, auto-update brings each merge to `main` to the install in the background. Without running
 anything, the install catches up on its own.
 
 To bring the install to the latest `main` right away, run these two commands:
@@ -82,7 +129,13 @@ claude plugin marketplace update rnfab
 claude plugin update rnfab@rnfab --scope user
 ```
 
-Then upgrade the command, so it matches the plugin:
+For Codex and OpenCode, update the clone their skills link to:
+
+```bash
+git -C ~/.local/share/rnfab pull --ff-only
+```
+
+Then upgrade the command, so it matches the skills:
 
 ```bash
 pipx upgrade rnfab

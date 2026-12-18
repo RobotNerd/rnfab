@@ -1,0 +1,15 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "servers": {
+      "kaneo": {
+        "type": "remote",
+        "url": "https://kaneo.example.com/api/mcp"
+      },
+      "outline": {
+        "type": "remote",
+        "url": "https://outline.example.com/mcp"
+      }
+    }
+  }
+}

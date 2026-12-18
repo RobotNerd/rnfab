@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tomllib
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import pytest
 
@@ -150,7 +151,7 @@ def test_every_capability_has_an_entry_for_each_runtime():
 
     assert len(rows) >= 5
     for row in rows:
-        assert len(row) == 4 and all(row), f"capability row {row} has an empty cell"
+        assert len(row) == 5 and all(row), f"capability row {row} has an empty cell"
 
 
 def test_claude_md_only_imports_agents_md():
@@ -209,3 +210,54 @@ def test_the_migration_guide_has_the_install_command_in_its_own_block():
 
     for text in (guide, readme):
         assert re.search(r"^ *```bash\n *pipx install git\+https://github.com/RobotNerd/rnfab\n *```$", text, re.M)
+
+
+def test_marketplace_lists_the_plugin_at_the_root_with_its_skills():
+    marketplace = load_json(".claude-plugin/marketplace.json")
+
+    assert [(plugin["name"], plugin["source"]) for plugin in marketplace["plugins"]] == [("rnfab", "./")]
+    assert {"groom", "plan", "work"} <= {path.parent.name for path in (ROOT / "skills").glob("*/SKILL.md")}
+
+
+def test_adapters_configure_the_same_mcp_servers_as_the_plugin():
+    plugin = load_json("mcp.json")["mcpServers"]
+    expected = {name: urlsplit(USER_CONFIG_REF.sub("https://x", server["url"])).path for name, server in plugin.items()}
+    codex = tomllib.loads((ROOT / "adapters/codex/config.toml").read_text())["mcp_servers"]
+    opencode = load_json("adapters/opencode/opencode.json")["mcp"]["servers"]
+
+    for servers in (codex, opencode):
+        assert {name: urlsplit(server["url"]).path for name, server in servers.items()} == expected
+        assert all(urlsplit(server["url"]).hostname.endswith(".example.com") for server in servers.values())
+    assert {server["type"] for server in opencode.values()} == {"remote"}
+
+
+@pytest.mark.parametrize(
+    ("runtime", "heading", "skills_dir"),
+    (("codex", "Codex", ".agents/skills"), ("opencode", "OpenCode", ".config/opencode/skills")),
+)
+def test_install_steps_link_the_skills_where_the_runtime_reads_them(tmp_path, runtime, heading, skills_dir):
+    readme = (ROOT / "README.md").read_text()
+    section = re.search(rf"^### {heading}\n(.*?)^##", readme, re.M | re.S).group(1)
+    steps = re.findall(r"```bash\n(.*?)\n```", section, re.S)
+    adapter = (ROOT / f"adapters/{runtime}/README.md").read_text()
+    clone = tmp_path / ".local/share/rnfab"
+    clone.parent.mkdir(parents=True)
+    clone.symlink_to(ROOT)
+
+    for step in steps:
+        assert len(step.splitlines()) == 1
+        assert step in adapter
+        if not step.startswith("git clone "):
+            subprocess.run(["/bin/sh", "-c", step], env={"HOME": str(tmp_path), "PATH": "/usr/bin:/bin"}, check=True)
+
+    linked = tmp_path / skills_dir / "rnfab"
+    for name in ("groom", "plan", "work"):
+        assert (linked / name / "SKILL.md").is_file()
+    assert (linked / "work/../capabilities.md").is_file()
+    assert (linked / "capabilities.md").is_file()
+
+
+def test_readme_has_an_install_section_per_runtime():
+    install = (ROOT / "README.md").read_text().split("\n## Install\n")[1].split("\n## ")[0]
+
+    assert {"Claude Code", "Codex", "OpenCode"} <= set(re.findall(r"^### (.+)$", install, re.M))
