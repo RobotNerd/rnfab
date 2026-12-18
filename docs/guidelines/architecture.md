@@ -38,7 +38,7 @@ A plugin for one developer, with runtime-neutral skills: four skills that plan, 
 
 A project using the plugin keeps everything unique to it in its own repo. The skills read only these:
 
-* `.env`: the Kaneo API key, the notification tokens, and the Telegram chat id, which isn't a secret. Read only by scripts.
+* `.env`: the Kaneo API key, the notification tokens, and the Telegram chat id, which isn't a secret. Read only by scripts. A git worktree without its own `.env` uses the main checkout's.
 * `.rnfab/config.toml`: the Kaneo project, the Outline collection, and repo settings such as the check commands.
 * `AGENTS.md`: the project's rules and checks. `CLAUDE.md` imports it with `@AGENTS.md`.
 * `docs/guidelines/`: the project's guideline docs, with fixed file names.

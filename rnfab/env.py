@@ -6,6 +6,7 @@ line of a .env file may hold a secret.
 
 import os
 import re
+import subprocess
 from pathlib import Path
 
 KEY_PATTERN = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
@@ -14,6 +15,43 @@ DOUBLE_QUOTE_ESCAPES = {'"': '"', "\\": "\\", "n": "\n"}
 
 class EnvError(Exception):
     pass
+
+
+def find_env_path(repo_root):
+    """Return the repo's .env path. A linked worktree without its own file uses the main checkout's."""
+    own_path = Path(repo_root) / ".env"
+    if own_path.is_file():
+        return own_path
+    return (find_main_checkout(repo_root) or Path(repo_root)) / ".env"
+
+
+def find_main_checkout(repo_root):
+    """Return the main checkout of a linked worktree, or None for any other checkout.
+
+    Also None when there is no main checkout, as with a bare repo, or when git doesn't record
+    where it is, as with most `git clone --separate-git-dir` repos.
+    """
+    git_file = Path(repo_root) / ".git"
+    if not git_file.is_file():
+        return None
+    git_dir = git_file.parent / git_file.read_text(encoding="utf-8").removeprefix("gitdir:").strip()
+    common_dir_file = git_dir / "commondir"
+    # A submodule's .git is a file too, but only a linked worktree's git directory has a commondir file.
+    if not common_dir_file.is_file():
+        return None
+    common_dir = (git_dir / common_dir_file.read_text(encoding="utf-8").strip()).resolve()
+    if git_setting(common_dir, "core.bare", "--type=bool") == "true":
+        return None
+    # A submodule's git directory is inside its parent's, and records where its checkout is.
+    recorded = git_setting(common_dir, "core.worktree")
+    if recorded:
+        return (common_dir / recorded).resolve()
+    return common_dir.parent if common_dir.name == ".git" else None
+
+
+def git_setting(git_dir, name, *options):
+    command = ["git", f"--git-dir={git_dir}", "config", *options, "--get", name]
+    return subprocess.run(command, capture_output=True, check=False, text=True).stdout.strip()
 
 
 def load_env(path, environ=None):
