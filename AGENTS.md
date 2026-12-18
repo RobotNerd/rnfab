@@ -1,7 +1,7 @@
 # AGENTS.md
 
-rnfab is a Claude Code plugin: skills that plan, track, and implement work for a solo
-developer. Tasks live in Kaneo. Specs and reports live in Outline, in the
+rnfab is a software factory for one developer: skills that plan, track, and implement work,
+and the `rnfab` command they run. It installs into Claude Code, Codex, and OpenCode. Tasks live in Kaneo. Specs and reports live in Outline, in the
 `sdlc-llm` collection. This repo holds only code, tests, and config.
 
 ## Verifying your work
@@ -44,7 +44,8 @@ The guideline docs live in `docs/guidelines/`. Read the one a step needs, when i
 - `docs/guidelines/task-style.md`: before writing or refining a task.
 - `docs/guidelines/testing.md`: before writing tests or a task's testing strategy.
 
-The PRD (`spec/PRD v2: sdlc-llm` in Outline) is the authority for the v2 design.
+The design authority is the spec `spec/Software factory: unattended, agent-neutral pipeline` in
+Outline. For what it doesn't cover, it's `spec/PRD v3: sdlc-llm`.
 
 ## Rules
 
