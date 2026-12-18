@@ -6,6 +6,7 @@ line of a .env file may hold a secret.
 
 import os
 import re
+import subprocess
 from pathlib import Path
 
 KEY_PATTERN = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
@@ -25,7 +26,11 @@ def find_env_path(repo_root):
 
 
 def find_main_checkout(repo_root):
-    """Return the main checkout of a linked worktree, or None for any other checkout."""
+    """Return the main checkout of a linked worktree, or None for any other checkout.
+
+    Also None when there is no main checkout, as with a bare repo, or when git doesn't record
+    where it is, as after `git clone --separate-git-dir`.
+    """
     git_file = Path(repo_root) / ".git"
     if not git_file.is_file():
         return None
@@ -35,8 +40,18 @@ def find_main_checkout(repo_root):
     if not common_dir_file.is_file():
         return None
     common_dir = (git_dir / common_dir_file.read_text(encoding="utf-8").strip()).resolve()
-    # A bare repo's directory has another name, and no checkout beside it.
+    if git_setting(common_dir, "core.bare", "--type=bool") == "true":
+        return None
+    # A submodule's git directory is inside its parent's, and records where its checkout is.
+    recorded = git_setting(common_dir, "core.worktree")
+    if recorded:
+        return (common_dir / recorded).resolve()
     return common_dir.parent if common_dir.name == ".git" else None
+
+
+def git_setting(git_dir, name, *options):
+    command = ["git", f"--git-dir={git_dir}", "config", *options, "--get", name]
+    return subprocess.run(command, capture_output=True, check=False, text=True).stdout.strip()
 
 
 def load_env(path, environ=None):

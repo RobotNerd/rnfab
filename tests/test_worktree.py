@@ -34,6 +34,23 @@ url = "http://127.0.0.1:9"
 """
 
 
+@pytest.fixture(autouse=True)
+def isolated_tools(tmp_path, monkeypatch):
+    """Keep the developer's git config, ignore files, and gh sign-in from changing a result."""
+    for name in [name for name in os.environ if name.startswith("GIT_")]:
+        monkeypatch.delenv(name)
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(home / ".config"))
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    fake_gh = tmp_path / "bin/gh"
+    fake_gh.parent.mkdir()
+    fake_gh.write_text("#!/bin/sh\nexit 1\n")
+    fake_gh.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{fake_gh.parent}{os.pathsep}{os.environ['PATH']}")
+
+
 @pytest.fixture
 def telegram(servers):
     return servers([(200, {"ok": True})])
@@ -62,11 +79,9 @@ def worktree(repo, tmp_path):
 
 
 def git(cwd, *arguments):
-    # The developer's own git config, such as a global ignore file, must not change a result.
-    environment = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
     identity = ["-c", "user.name=Test", "-c", "user.email=test@example.invalid"]
     command = ["git", *identity, "-c", "protocol.file.allow=always", *arguments]
-    return subprocess.run(command, capture_output=True, check=True, cwd=cwd, env=environment, text=True).stdout
+    return subprocess.run(command, capture_output=True, check=True, cwd=cwd, text=True).stdout
 
 
 def rnfab(cwd, *arguments, **variables):
@@ -181,9 +196,33 @@ def test_error_names_the_submodules_own_env_file_when_only_its_parent_has_one(re
     assert_key_missing(rnfab(parent / "child", "board"), parent / "child/.env")
 
 
-def test_error_names_the_worktrees_own_env_file_when_its_repo_is_bare(repo, tmp_path):
-    git(tmp_path, "clone", "--quiet", "--bare", str(repo), "bare.git")
-    git(tmp_path / "bare.git", "worktree", "add", "--quiet", "--detach", str(tmp_path / "linked"))
+def test_board_reads_the_submodules_key_when_the_submodules_worktree_has_no_env_file(repo, tmp_path):
+    parent = tmp_path / "parent"
+    parent.mkdir()
+    git(parent, "init", "--quiet")
+    git(parent, "submodule", "--quiet", "add", str(repo), "child")
+    git(parent / "child", "worktree", "add", "--quiet", "--detach", str(tmp_path / "linked"))
+    write_key(parent, WRONG_KEY)
+    write_key(parent / "child", API_KEY)
+
+    result = rnfab(tmp_path / "linked", "board")
+
+    assert result.returncode == 0, result.stderr
+
+
+def test_error_names_the_worktrees_own_env_file_when_git_does_not_record_the_main_checkout(repo, tmp_path):
+    separate = ["--separate-git-dir", str(tmp_path / "separate")]
+    git(tmp_path, "clone", "--quiet", *separate, str(repo), "clone")
+    git(tmp_path / "clone", "worktree", "add", "--quiet", "--detach", str(tmp_path / "linked"))
+
+    assert_key_missing(rnfab(tmp_path / "linked", "board"), tmp_path / "linked/.env")
+
+
+@pytest.mark.parametrize("bare_repo", ["bare.git", "project/.git"])
+def test_error_names_the_worktrees_own_env_file_when_its_repo_is_bare(repo, tmp_path, bare_repo):
+    git(tmp_path, "clone", "--quiet", "--bare", str(repo), bare_repo)
+    write_key((tmp_path / bare_repo).parent, API_KEY)
+    git(tmp_path / bare_repo, "worktree", "add", "--quiet", "--detach", str(tmp_path / "linked"))
 
     assert_key_missing(rnfab(tmp_path / "linked", "board"), tmp_path / "linked/.env")
 
