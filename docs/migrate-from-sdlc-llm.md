@@ -297,7 +297,7 @@ Earlier versions ran three T3 Code schedules, `rnfab tick`, `rnfab watchdog`, an
    Bash(rnfab digest *)
    ```
 
-6. Check that no schedule or script still calls them. Each of these should exit non-zero with `unknown command`:
+6. Check that the commands are gone. Each of these should exit non-zero with `unknown command`:
 
    ```bash
    rnfab next-batch
@@ -306,6 +306,14 @@ Earlier versions ran three T3 Code schedules, `rnfab tick`, `rnfab watchdog`, an
    ```bash
    rnfab digest
    ```
+
+7. Check that nothing still calls them. In T3 Code, list the project's scheduled tasks, and in a terminal, list the cron entries:
+
+   ```bash
+   crontab -l
+   ```
+
+   A good result: no schedule or entry runs `rnfab tick`, `rnfab watchdog`, `rnfab digest`, or `rnfab next-batch`.
 
 ## Code on a smaller model than the thread's
 
