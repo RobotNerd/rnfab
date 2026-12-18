@@ -395,7 +395,7 @@ Create a T3 schedule with schedule_task. Don't run its prompt now.
 - title: rnfab tick
 - schedule: type interval, with everyMs set to tick_interval_minutes from .rnfab/config.toml times 60000. Use 60 minutes if the key is missing.
 - bindToCurrentThread: true
-- prompt, exactly: /rnfab:work tick, review with codex
+- prompt, exactly: Load the installed rnfab work skill, and run it with this request: tick, review with codex
 Then tell me the next run time.
 ```
 
@@ -412,12 +412,12 @@ Create a T3 schedule with schedule_task, then tell me the next run time. Don't r
 Check this repo for coder and reviewer threads that have run too long. Only report them: never stop, message, or change a thread.
 1. Read worker_timeout_minutes from .rnfab/config.toml. Use 60 if the key is missing.
 2. Call t3_thread_list with includeSubagents true, limit 50, and statuses preparing, queued, starting, running, and waiting. Leave out projectId, so it lists this project. Follow nextCursor until it is null. Keep only the threads whose relationshipToParent is "subagent" and creationSource is "mcp": these are the delegated coders and reviewers.
-3. For each one, call t3_thread_read with limit 1, maxCharsPerItem 1, and runLimit 1. Its run is recentRuns[0]. Its age is the time now, from `date -u`, minus the run's startedAt, or requestedAt if startedAt is null.
+3. For each one, call t3_thread_read with limit 1, maxCharsPerItem 1, and runLimit 1. Its run is recentRuns[0]. Skip the thread if recentRuns is empty, or if the run has a completedAt or a status other than preparing, queued, starting, running, or waiting: it finished after step 2. Its age is the time now, from `date -u`, minus the run's startedAt, or requestedAt if startedAt is null.
 4. Skip a run whose age is at or under the timeout, or whose runId is a line in .rnfab/local/watchdog-reported.txt. A missing file means none were reported.
 5. For each run left, send one ASK from the repo root. Fill in the thread's title, the age in minutes, the timeout, and the title of the thread that parentThreadId names, read with t3_thread_read. Quote the titles safely for the shell:
    rnfab notify --kind ASK --skill watchdog --text "<title> has run <age> minutes, past the <timeout>-minute limit. Answer in the thread <parent title>." --reply "stop <title>, or keep <title>"
-6. If the command prints a sent_to that isn't null, append the runId as a line to .rnfab/local/watchdog-reported.txt, creating the folder and file if needed. Otherwise leave the file alone, so the next run tries again.
-7. End with one line: the threads reported, or "No late threads."
+6. If the command prints a sent_to that isn't null, append the runId as a line to .rnfab/local/watchdog-reported.txt, creating the folder and file if needed. Otherwise leave the file alone, so the next run tries again, and keep the warning or reason it printed.
+7. End with one line for the threads reported, and one for each late thread whose ASK wasn't sent, with the warning or reason. Say "No new late threads." only when step 5 had no run to send.
 ```
 
 The watchdog asks once per run of a thread. Answer in the parent thread, because only the

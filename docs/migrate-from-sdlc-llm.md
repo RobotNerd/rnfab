@@ -305,7 +305,7 @@ Bash(rnfab preflight *)
 
 Three T3 Code schedules run the factory: the tick, a watchdog for coder and reviewer threads that run too long, and the daily digest. Do this once per repo, after the steps above.
 
-1. Optionally, change the defaults. Add these at the top level of `.rnfab/config.toml`, above the first `[section]`. `rnfab` reads `open_pr_cap`; only the schedule prompts read the other two:
+1. Optionally, change the defaults. These go at the top level of `.rnfab/config.toml`, above the first `[section]`. If a key is already there, such as `open_pr_cap` from an earlier step, change its value instead of adding it again: a repeated key makes the file invalid. `rnfab` reads `open_pr_cap`; only the schedule prompts read the other two:
 
    ```toml
    open_pr_cap = 2
