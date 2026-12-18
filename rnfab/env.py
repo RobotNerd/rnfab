@@ -29,7 +29,7 @@ def find_main_checkout(repo_root):
     """Return the main checkout of a linked worktree, or None for any other checkout.
 
     Also None when there is no main checkout, as with a bare repo, or when git doesn't record
-    where it is, as after `git clone --separate-git-dir`.
+    where it is, as with most `git clone --separate-git-dir` repos.
     """
     git_file = Path(repo_root) / ".git"
     if not git_file.is_file():
