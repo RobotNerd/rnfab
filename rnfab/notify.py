@@ -15,7 +15,7 @@ from rnfab.backends.discord import DiscordNotifier
 from rnfab.backends.interfaces import NotifierError
 from rnfab.backends.telegram import DEFAULT_API_URL, TelegramNotifier
 from rnfab.config import ConfigError, find_repo_root, load_config
-from rnfab.env import EnvError, load_env, require_secret
+from rnfab.env import EnvError, find_env_path, load_env, require_secret
 
 KINDS = ("ASK", "DIGEST", "DONE", "STOP")
 # The Stop hook skips its own message while this exists.
@@ -118,7 +118,7 @@ def channels_in_order(settings):
 
 
 def build_notifier(channel, repo_root):
-    env_path = repo_root / ".env"
+    env_path = find_env_path(repo_root)
     secrets = load_env(env_path)
     user_agent = f"rnfab-notify/{package_version()}"
     channel_type = channel.get("type")

@@ -12,7 +12,7 @@ from concurrent.futures import ThreadPoolExecutor
 from rnfab.backends.kaneo import KaneoApi
 from rnfab.backends.rest import RestError
 from rnfab.config import ConfigError, find_repo_root, load_config
-from rnfab.env import EnvError, load_env, require_secret
+from rnfab.env import EnvError, find_env_path, load_env, require_secret
 
 ARCHIVED = "archived"
 # Kaneo has no bulk relations call, so each open task costs one request. These run in parallel.
@@ -49,7 +49,7 @@ def connect(repo_root, settings):
     for key in ("project_id", "url"):
         if not settings.get(key):
             raise ConfigError(f"kaneo.{key} is not set in .rnfab/config.toml")
-    env_path = repo_root / ".env"
+    env_path = find_env_path(repo_root)
     return KaneoApi(settings["url"], require_secret(load_env(env_path), "KANEO_API_KEY", env_path))
 
 

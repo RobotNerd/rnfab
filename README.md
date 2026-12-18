@@ -232,7 +232,8 @@ The steps are manual.
 Everything unique to a project lives in its own repo. The skills read only these:
 
 * `.env`: the Kaneo API key and the notification tokens. Gitignored, and read only by
-  scripts. `.env.example` lists the keys.
+  scripts. `.env.example` lists the keys. A git worktree without its own `.env` uses the main
+  checkout's.
 * `.rnfab/config.toml`: the Kaneo project, the Outline collection, and repo settings such as
   the branch prefix and the test, lint, and format commands. A repo that still has
   `.sdlc/config.toml` keeps working; see `docs/migrate-from-sdlc-llm.md` to move it.

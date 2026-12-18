@@ -16,6 +16,29 @@ class EnvError(Exception):
     pass
 
 
+def find_env_path(repo_root):
+    """Return the repo's .env path. A linked worktree without its own file uses the main checkout's."""
+    own_path = Path(repo_root) / ".env"
+    if own_path.is_file():
+        return own_path
+    return (find_main_checkout(repo_root) or Path(repo_root)) / ".env"
+
+
+def find_main_checkout(repo_root):
+    """Return the main checkout of a linked worktree, or None for any other checkout."""
+    git_file = Path(repo_root) / ".git"
+    if not git_file.is_file():
+        return None
+    git_dir = git_file.parent / git_file.read_text(encoding="utf-8").removeprefix("gitdir:").strip()
+    common_dir_file = git_dir / "commondir"
+    # A submodule's .git is a file too, but only a linked worktree's git directory has a commondir file.
+    if not common_dir_file.is_file():
+        return None
+    common_dir = (git_dir / common_dir_file.read_text(encoding="utf-8").strip()).resolve()
+    # A bare repo's directory has another name, and no checkout beside it.
+    return common_dir.parent if common_dir.name == ".git" else None
+
+
 def load_env(path, environ=None):
     """Return the file's values overlaid with the environment's.
 

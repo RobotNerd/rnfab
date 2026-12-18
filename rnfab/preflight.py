@@ -14,7 +14,7 @@ import sys
 from rnfab import board, kaneo
 from rnfab.backends.rest import RestClient, RestError
 from rnfab.config import ConfigError, find_repo_root, load_config
-from rnfab.env import EnvError, load_env, require_secret
+from rnfab.env import EnvError, find_env_path, load_env, require_secret
 
 CHECK_COMMAND_KEYS = ("format_command", "lint_command", "test_command")
 # Two agent pull requests wait for review at once, so a batch can't pile up unreviewed work.
@@ -90,7 +90,7 @@ def check_outline(repo_root, config):
     url = config.get("outline", {}).get("url")
     if not url:
         return ["Outline: outline.url is not set in .rnfab/config.toml"]
-    env_path = repo_root / ".env"
+    env_path = find_env_path(repo_root)
     try:
         key = require_secret(load_env(env_path), "OUTLINE_API_KEY", env_path)
         RestClient("Outline", f"{url.rstrip('/')}/api", key).request("check the API key", "POST", "/auth.info", {})
