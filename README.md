@@ -324,9 +324,9 @@ This optional key goes at the top level of `.rnfab/config.toml`, above the first
 | `draw` | Draws or edits a diagram as an Excalidraw source and a dark and light mode SVG, rendered on this machine, and places both in an Outline doc or the repo. |
 | `groom` | Reviews the backlog: blocked chains, tasks ranked above their blocker, stale and under-specified tasks, Planned tasks ready for To Do, deferred tasks, and finished epics. It applies the safe fixes itself, proposes the risky ones in one numbered list, and makes only the ones you confirm. |
 | `plan` | Turns an idea into tasks. It interviews you in an Outline questions doc, writes a spec when the work is bigger than one task, and creates the epic and its tasks in Kaneo. |
-| `work` | Implements a batch of To Do tasks on one branch, one coder thread per task, has a second agent review it, and opens one pull request. It stops only on a real blocker. |
+| `work` | Implements a batch of To Do tasks on one branch. The thread's model orchestrates, a smaller model codes one thread per task, and an agent from another provider reviews. It opens one pull request, and stops only on a real blocker. |
 
-No skill pins a model: each runs on the agent and model you start the thread with.
+No skill pins a model: each runs on the agent and model you start the thread with. `work` is the one split: that model orchestrates, and `skills/work/roles.md` picks the smaller coder model and the reviewer from its recipes. Name a role in the request, such as `code with sonnet, review with codex`, to change it.
 
 ### Edit a diagram by hand
 

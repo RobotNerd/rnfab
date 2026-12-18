@@ -248,8 +248,8 @@ Bash(rnfab preflight *)
 `work` now reviews each batch with a reviewer child thread, up to 3 rounds, before it opens the pull request. Findings left open lead the pull request body, and the notification is an ASK. No config or label changes.
 
 * To name the reviewer, end the request with `review with codex`, or another provider and model.
-* With none named, `work` uses the first available provider other than the thread's own, and stops with an ASK when there is none.
-* A reviewer on the thread's own provider runs only when the request names it, and the pull request body says so.
+* With none named, `work` uses the reviewer of its recipe, or the first available provider other than the coder's when that one is unavailable, and stops with an ASK when there is none.
+* A reviewer on the coder's own provider runs only when the request names it, and the pull request body says so.
 * Outside T3 Code, a reviewer on another provider can't run, and the pull request body says the cross-agent review didn't run.
 
 ## Close merged pull requests without a message
@@ -306,6 +306,16 @@ Earlier versions ran three T3 Code schedules, `rnfab tick`, `rnfab watchdog`, an
    ```bash
    rnfab digest
    ```
+
+## Code on a smaller model than the thread's
+
+`work` now splits the thread's model, which orchestrates, from the coder threads, which run on a smaller model from the recipes in `skills/work/roles.md`: Claude Opus orchestrates, Claude Sonnet codes, and Codex Astra reviews; or Codex Astra orchestrates, Codex Sol codes, and Claude Opus reviews. No config or label changes.
+
+* `work` picks the recipe for the thread's model, and stops with an ASK before any branch when none fits.
+* To change a role, name it in the request, such as `code with sonnet, review with codex`.
+* The `Roles:` comment now names the orchestrator too. A batch resumed from an older comment keeps its coder and reviewer.
+* In a repo, `skills/work/roles.md` is an installed copy that updates overwrite. When a batch uses a mix that isn't a recipe, its pull request body gives a row to add by hand.
+* Where a runtime can't start a child on another model, the coder uses the session's model, and the pull request body says so. `skills/capabilities.md` lists each runtime.
 
 ## Use the skills from Codex or OpenCode
 

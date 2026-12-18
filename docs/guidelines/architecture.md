@@ -62,13 +62,13 @@ A project using rnfab keeps everything unique to it in its own repo. The skills 
 
 | State | Owner |
 |-------|-------|
-| Tasks, epics, deferred work, status, order, dependencies, task comments, and a batch's coder, reviewer, and review rounds | Kaneo |
+| Tasks, epics, deferred work, status, order, dependencies, task comments, and a batch's orchestrator, coder, reviewer, and review rounds | Kaneo |
 | Specs and questions docs | Outline |
 | Code, tests, config, guideline docs | The repo |
 | Drafts and other scratch state | `.rnfab/local/` (gitignored) |
 | Secrets | `.env` (gitignored), read only by scripts |
 
-Kaneo is the only source of a batch's state. A new session resumes from the tasks' statuses, and from the comments on the batch's first task, which name the coder and reviewer and list each review round. T3 Code owns threads and pull request watches. They aren't durable state: a new session resumes a batch without them.
+Kaneo is the only source of a batch's state. A new session resumes from the tasks' statuses, and from the comments on the batch's first task, which name the orchestrator, coder, and reviewer and list each review round. T3 Code owns threads and pull request watches. They aren't durable state: a new session resumes a batch without them.
 
 Task keys link the repo to Kaneo. They appear only in commit messages and pull requests. Committed files never cite tracker items.
 
@@ -116,9 +116,10 @@ Shared code lives only in `rnfab/`. `rnfab/cli.py` maps each subcommand to its m
 * **Scripts own Kaneo access.** Skills read and change Kaneo only with `rnfab kaneo` and `rnfab board`, which use the REST API and the `.env` key. An expired Kaneo MCP sign-in can't stop a skill. The Kaneo MCP server stays for the developer's own requests. Skills use the Outline MCP tools for docs.
 * **Short skills, scripts for exact work.** A skill states the goal, the hard rules, and when to stop, and leaves the tool calls to the agent. A step becomes a script only when it must be exact or cheap.
 * **Risk tiers set the gates.** `plan` labels each lone task or epic `tier-s`, `tier-m`, or `tier-l`. Small and medium work goes to To Do with no approval stop. Only large work waits for spec approval and task review. `task-style.md` has the tier table.
-* **Roles are chosen in the thread.** The coder is the agent the developer starts the thread with, and the request can name the reviewer. Neither goes in config or on task labels, so switching needs no edit. `work` records both in a task comment.
-* **A coder thread per task, in its own worktree.** Unblocked tasks build in parallel, and the main session holds only short summaries and stays cheap.
-* **A reviewer on another agent.** Before the pull request opens, an agent from another provider looks for reasons not to merge, for up to 3 rounds. The same provider reviews only when the request names it. A reviewer on another provider needs T3 Code; without one, the pull request says the cross-agent review didn't run.
+* **Roles are chosen in the thread.** The thread's model orchestrates, and a recipe in `skills/work/roles.md` picks a smaller coder and a reviewer from another provider. The request can name any role. None goes in config or on task labels, so switching needs no edit. `work` records all three in a task comment.
+* **The orchestrator doesn't code.** It plans, starts and merges the coders, and reads only their summaries, so the large model's tokens go to judgment, and a smaller model writes the code.
+* **A coder thread per task, in its own worktree.** Unblocked tasks build in parallel on the coder's model, and the main session holds only short summaries and stays cheap.
+* **A reviewer on another agent.** Before the pull request opens, an agent from another provider than the coder's looks for reasons not to merge, for up to 3 rounds. The same provider reviews only when the request names it. A reviewer on another provider needs T3 Code; without one, the pull request says the cross-agent review didn't run.
 * **A pull request per batch, merged by the developer.** `work` commits each task on one branch and opens one pull request. Skills never push to the default branch or merge. After the merge, `work` cleans up the branch and closes the tasks and a finished epic.
 * **A cap on open pull requests.** Preflight starts no batch while the open agent pull requests are at `open_pr_cap`, so unreviewed work doesn't pile up.
 * **Diagrams render on the dev machine.** The `draw` skill runs a pinned `mcp-excalidraw-server` through `npx`, so concurrent sessions share no scene. It needs Node 20 or later.
