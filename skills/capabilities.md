@@ -17,11 +17,11 @@ Skills name what they need done, not a runtime's tool. This table maps each capa
 
 ## Starting a child on another model
 
-The roles in `skills/work/roles.md` need a child on a chosen model. Where a runtime can't set one, the child inherits the session's model, and the pull request body says so.
+The roles in `skills/work/roles.md` need a child on a chosen model. What happens when a runtime can't start one is in `roles.md`.
 
-* **Claude Code:** the `Agent` tool's `model`: `opus`, `sonnet`, `haiku`, or `fable`, so a Claude model only. Omitted, the child inherits the session's.
-* **Codex:** `spawn_agent`'s `model`, one `list_agent_models` lists, so a Codex model only. Omitted, it inherits the session's.
-* **OpenCode:** the `subagent` tool's `model`, as `provider/model`, for any model the `models` tool lists. Omitted, it inherits the session's.
+* **Claude Code:** the `Agent` tool's `model`: `sonnet`, `opus`, `haiku`, or `fable`, so a Claude model only. Omitted, the child takes the agent definition's model, then the configured default subagent model, then the session's, so leaving it out doesn't guarantee the session's model: to use it, name it.
+* **Codex:** `spawn_agent`'s `model`, one `list_agent_models` lists, so a Codex model only. It needs `fork_turns: "none"`, and the tool says to set a model only when the user asks. Omitted, or with `fork_turns` omitted or `"all"`, the child inherits the session's model and takes no override.
+* **OpenCode:** the `subagent` tool's `model`, as `provider/model`, a chat model the `models` tool lists. The tool says to set it only when the user asks. Omitted, the child uses the chosen agent's configured model, then the session's.
 * **T3 Code:** `delegate_task`'s `target`, with the `providerInstanceId` and `model` that `orchestrator_capabilities` lists, so any listed provider. Omitted, it inherits the thread's.
 
 ## Where runtimes find files

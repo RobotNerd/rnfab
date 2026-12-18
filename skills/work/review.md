@@ -2,6 +2,8 @@
 
 Runs after the batch's checks pass and before the pull request opens.
 
+When `roles.md` chose no reviewer, skip it: the pull request body says the review didn't run.
+
 ## Reviewer thread
 
 Start a reviewer child thread on the reviewer's model, as `roles.md` chose it, with the start-a-child-thread capability. Give it:

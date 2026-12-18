@@ -315,7 +315,7 @@ Earlier versions ran three T3 Code schedules, `rnfab tick`, `rnfab watchdog`, an
 * To change a role, name it in the request, such as `code with sonnet, review with codex`.
 * The `Roles:` comment now names the orchestrator too. A batch resumed from an older comment keeps its coder and reviewer.
 * In a repo, `skills/work/roles.md` is an installed copy that updates overwrite. When a batch uses a mix that isn't a recipe, its pull request body gives a row to add by hand.
-* Where a runtime can't start a child on another model, the coder uses the session's model, and the pull request body says so. `skills/capabilities.md` lists each runtime.
+* Where a runtime can't start a recipe's coder, the coder uses the session's model, and the pull request body says so. A coder the request names that it can't start is an ASK. `skills/capabilities.md` lists each runtime.
 
 ## Use the skills from Codex or OpenCode
 

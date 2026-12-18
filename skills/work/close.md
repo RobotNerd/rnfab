@@ -2,7 +2,7 @@
 
 Runs after the review loop. Tool names for each capability are in `../capabilities.md`.
 
-A resumed batch whose branch already has an open pull request skips preflight, which would count that pull request against `open_pr_cap`. Read the board, check out the batch branch, stopping with an ASK if the checkout has uncommitted changes, then resume at Open step 3: add any missing task comments, request the guide again, and watch.
+A resumed batch whose branch already has an open pull request skips preflight, which would count that pull request against `open_pr_cap`. Read the board, then restore the roles from the `Roles:` comment, as `roles.md` says, before watching or starting a fix. Check out the batch branch, stopping with an ASK if the checkout has uncommitted changes, then resume at Open step 3: add any missing task comments, request the guide again, and watch.
 
 ## Open
 
