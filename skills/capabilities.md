@@ -6,7 +6,7 @@ Skills name what they need done, not a runtime's tool. This table maps each capa
 |------------|---------|-------------|-------|----------|
 | Run a command | The shell tool | `Bash` | The shell tool | The `shell` tool |
 | Read and write Outline docs | The `outline` MCP tools | The `outline` MCP tools | The `outline` MCP tools, when the MCP server is configured | The `outline` MCP tools, when the MCP server is configured |
-| List providers and models | `orchestrator_capabilities` | Not available: the session's own provider only | Not available: the session's own provider only | Not available: the session's own provider only |
+| List providers and models | `orchestrator_capabilities`, with `search` for a model its short list omits | Not available: the session's own provider only | `list_agent_models`, for the session's own provider only | The `models` tool, for the providers it has configured |
 | Start a child thread | `delegate_task`, with `target` naming the provider and model, or left out to inherit the thread's provider, model, and options, and `isolation: "worktree"` for its own worktree; never `t3_thread_launch`, which starts top-level threads | `Agent`, with `isolation: "worktree"` for its own worktree | `spawn_agent` | `subagent`, with the `general` agent; for its own worktree, `worktree_create` first, and the worktree's path in the brief |
 | Wait for a child thread's result | The `delegate_task` result, following its `next` | The `Agent` result, or its task notification | `wait`, after `spawn_agent` | The `<background-result kind="subagent">` message, which arrives when the child finishes |
 | Open a pull request | `pull_request_create` | `gh pr create`, through `Bash` | `gh pr create`, through the shell tool | `gh pr create`, through `shell` |
@@ -14,6 +14,15 @@ Skills name what they need done, not a runtime's tool. This table maps each capa
 | Watch a pull request | `watch_pull_request`, which wakes the thread on a failed check, a review comment, and the merge | Not available: when the developer next writes, check once with `gh pr checks <PR url>`, `gh pr view <PR url> --json state,comments,reviews`, and, for inline review comments, `gh api --paginate repos/{owner}/{repo}/pulls/<number>/comments`, where gh fills in `{owner}` and `{repo}` from the current repo. Record the IDs of the comments handled in a task comment, so a later check skips them | Not available: when the developer next writes, check once with `gh pr checks <PR url>`, `gh pr view <PR url> --json state,comments,reviews`, and, for inline review comments, `gh api --paginate repos/{owner}/{repo}/pulls/<number>/comments`, where gh fills in `{owner}` and `{repo}` from the current repo. Record the IDs of the comments handled in a task comment, so a later check skips them | Not available: when the developer next writes, check once with `gh pr checks <PR url>`, `gh pr view <PR url> --json state,comments,reviews`, and, for inline review comments, `gh api --paginate repos/{owner}/{repo}/pulls/<number>/comments`, where gh fills in `{owner}` and `{repo}` from the current repo. Record the IDs of the comments handled in a task comment, so a later check skips them |
 | Read a failed check's log | `ci_logs` | `gh run view <run id> --log-failed`, through `Bash` | `gh run view <run id> --log-failed`, through the shell tool | `gh run view <run id> --log-failed`, through `shell` |
 | Load a skill | The skill tool | `Skill` | Reads `SKILL.md` from `.agents/skills` | `skill` |
+
+## Starting a child on another model
+
+The roles in `skills/work/roles.md` need a child on a chosen model. What happens when a runtime can't start one is in `roles.md`.
+
+* **Claude Code:** the `Agent` tool's `model`: `sonnet`, `opus`, `haiku`, or `fable`, so a Claude model only. Omitted, the child takes the agent definition's model, then the configured default subagent model, then the session's, so leaving it out doesn't guarantee the session's model: to use it, name it.
+* **Codex:** `spawn_agent`'s `model`, one `list_agent_models` lists, so a Codex model only. It needs `fork_turns: "none"`, and the tool says to set a model only when the user asks. Omitted, or with `fork_turns` omitted or `"all"`, the child inherits the session's model and takes no override.
+* **OpenCode:** the `subagent` tool's `model`, as `provider/model`, a chat model the `models` tool lists. The tool says to set it only when the user asks. Omitted, the child uses the chosen agent's configured model, then the session's.
+* **T3 Code:** `delegate_task`'s `target`, with the `providerInstanceId` and `model` that `orchestrator_capabilities` lists, so any listed provider. Omitted, it inherits the thread's.
 
 ## Where runtimes find files
 

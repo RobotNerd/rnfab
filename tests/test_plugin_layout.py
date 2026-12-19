@@ -173,6 +173,15 @@ def test_help_lists_the_subcommands():
     assert result.returncode == 0
     names = {line.split()[0] for line in result.stdout.split("commands:")[1].splitlines() if line.strip()}
     assert {"board", "notify", "validate", "reference-check", "svg-theme", "status"} <= names
+    assert not {"next-batch", "digest"} & names
+
+
+def test_the_removed_commands_exit_non_zero():
+    for name in ("next-batch", "digest"):
+        result = subprocess.run([sys.executable, "-m", "rnfab", name], capture_output=True, check=False, text=True)
+
+        assert result.returncode == 2
+        assert f"unknown command '{name}'" in result.stderr
 
 
 def test_an_unknown_subcommand_exits_2():

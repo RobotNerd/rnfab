@@ -2,14 +2,14 @@
 
 Runs after the review loop. Tool names for each capability are in `../capabilities.md`.
 
-A resumed batch whose branch already has an open pull request skips preflight, which would count that pull request against `open_pr_cap`. Read the board, check out the batch branch, stopping with an ASK if the checkout has uncommitted changes, then resume at Open step 3: add any missing task comments, request the guide again, and watch.
+A resumed batch whose branch already has an open pull request skips preflight, which would count that pull request against `open_pr_cap`. Read the board, then restore the roles from the `Roles:` comment, as `roles.md` says, before watching or starting a fix. Check out the batch branch, stopping with an ASK if the checkout has uncommitted changes, then resume at Open step 3: add any missing task comments, request the guide again, and watch.
 
 ## Open
 
 1. Push the batch branch, and open one pull request with the open-a-pull-request capability, unless one is open for the branch.
 2. Its title says what the batch does. Its body, after anything `review.md` puts first:
    * each task's key and title, with a line on what changed, and any follow-up
-   * the coder and the reviewer, as `review.md` says
+   * the roles and the recipe row, as `roles.md` says
    * when the diff against the default branch changes more than 400 lines, added plus deleted, a "Read in this order" list of the changed files, in the order that makes the change easiest to follow
 3. Add one comment to each task in the batch, with the pull request link and nothing else. Skip a task whose comments, in `rnfab kaneo get`, already hold the link. A task gets no other summary comment.
 4. Request the pull request's guide with the link-a-pull-request-guide capability, then send DONE with both links. When an `important` review finding is still open, which on resume the pull request body's top section shows, send the ASK in `review.md` instead:
@@ -24,7 +24,7 @@ A resumed batch whose branch already has an open pull request skips preflight, w
 
 On a failed check, or a new review comment that asks for a change:
 
-1. Check the batch branch is checked out, and check it out if not. If the checkout has uncommitted changes, stop with an ASK naming them: never stash, discard, or carry them into the fix. Start one coder child thread in that checkout, not a new worktree, with the brief in `roles.md` minus its set-status step, so the tasks stay in in-review, the failed check's log, from the read-a-failed-check's-log capability, or the comment's text, file, and line, and the task keys the change belongs to.
+1. Check the batch branch is checked out, and check it out if not. If the checkout has uncommitted changes, stop with an ASK naming them: never stash, discard, or carry them into the fix. Start one coder thread, on the coder's model, in that checkout, not a new worktree, with the brief in `roles.md` minus its set-status step, so the tasks stay in in-review, the failed check's log, from the read-a-failed-check's-log capability, or the comment's text, file, and line, and the task keys the change belongs to.
 2. It fixes the cause, or answers why the comment is wrong, runs the batch checks in `roles.md`, at most `quality_gate_attempts` times, and commits on the batch branch with the task's key as the commit scope. Still failing, stop as the skill's quality-gate rule says.
 3. Push the batch branch, and keep watching. Send DONE again, with the same links, naming what was fixed or answered. Never reply on the pull request: the developer reads the answer in the notification.
 

@@ -31,13 +31,13 @@ Only an `important` finding blocks the merge. Nits never block.
 
 ## Review loop
 
-After a batch's checks pass, `work` starts a reviewer child thread on a different agent than the coder, before the pull request opens. The reviewer's brief is to find reasons not to merge, and to check every external command, flag, and API the diff uses against that tool's documentation. A tool it can't verify is an `important` finding. CI runs only once the branch is pushed, so the reviewer judges the checks row by the local results, and CI is checked on the pull request.
+After a batch's checks pass, `work` starts a reviewer child thread on a different provider than the coder's, unless the request names the same provider, which the pull request body then says, before the pull request opens. The reviewer's brief is to find reasons not to merge, and to check every external command, flag, and API the diff uses against that tool's documentation. A tool it can't verify is an `important` finding. CI runs only once the branch is pushed, so the reviewer judges the checks row by the local results, and CI is checked on the pull request.
 
-* The coder fixes each `important` finding, or answers why it's wrong. The reviewer then reviews again.
+* A coder thread, on the coder's model, fixes each `important` finding, or answers why it's wrong. The reviewer then reviews again.
 * The loop runs at most 3 rounds. A round with no `important` finding ends it.
 * After 3 rounds with an `important` finding open, the pull request opens with the open findings at the top of its body, and the notification is an ASK naming them.
 * Nits go in the pull request body and never start a round.
-* Outside T3, a reviewer on another provider can't run. The body says the cross-agent review didn't run.
+* When `roles.md` ends with no reviewer, no review loop runs, and the body says so. A reviewer the request names that can't start is an ASK instead.
 
 ## Excluded
 

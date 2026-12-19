@@ -16,7 +16,7 @@ How rnfab is built, where new code goes, and the decisions behind it.
 
 A software factory for one developer. It turns an idea into a reviewed pull request, and needs the developer only to approve large specs, do physical or privileged work, answer what only they can decide, and merge. Four skills hold the judgment, and the `rnfab` command does the exact work.
 
-It installs into any agent runtime: Claude Code, Codex, and OpenCode. T3 Code is the preferred place to run them, because it adds agents from other providers, schedules, and pull request watching. Without it, the skills still run, with the limits listed in `skills/capabilities.md`.
+It installs into any agent runtime: Claude Code, Codex, and OpenCode. T3 Code is the preferred place to run them, because it adds agents from other providers and pull request watching. Without it, the skills still run, with the limits listed in `skills/capabilities.md`.
 
 Tasks live in Kaneo. Specs and questions docs live in Outline. Each project's repo holds its code, tests, config, and guideline docs.
 
@@ -39,10 +39,8 @@ Tasks live in Kaneo. Specs and questions docs live in Outline. Each project's re
 | Module | What it does |
 |--------|--------------|
 | `rnfab/board.py` (`rnfab board`) | Prints one line per open Kaneo task, so a skill reads the board without loading every description |
-| `rnfab/digest.py` (`rnfab digest`) | Sends one notification of the pull requests merged in the last 24 hours, the tasks waiting on the developer, and the tasks in progress, or nothing when all are empty |
 | `rnfab/kaneo.py` (`rnfab kaneo`) | Reads and changes one Kaneo task by its key, with the `.env` API key, and prints JSON. It replaces the Kaneo MCP tools in skills, because the MCP sign-in expires |
-| `rnfab/next_batch.py` (`rnfab next-batch`) | Picks the next batch for a scheduled `work` run: the top unblocked, non-manual To Do tasks of one epic, or the top lone task, or none while a batch is building or the open agent pull request cap is reached |
-| `rnfab/notify.py` (`rnfab notify`) | Sends an ASK, DIGEST, DONE, or STOP notification to Discord, with Telegram as the fallback |
+| `rnfab/notify.py` (`rnfab notify`) | Sends an ASK, DONE, or STOP notification to Discord, with Telegram as the fallback |
 | `rnfab/preflight.py` (`rnfab preflight`) | Checks that a batch can run unattended, and prints every failure: the Kaneo, Outline, and `gh` sign-ins, the check commands, manual blockers, and the open agent pull request cap |
 | `rnfab/reference_check.py` (`rnfab reference-check`) | Fails, in CI, when a committed file cites a tracker item |
 | `rnfab/svg_theme.py` (`rnfab svg-theme`) | Makes an exported diagram SVG follow the viewer's light or dark mode |
@@ -64,13 +62,13 @@ A project using rnfab keeps everything unique to it in its own repo. The skills 
 
 | State | Owner |
 |-------|-------|
-| Tasks, epics, deferred work, status, order, dependencies, task comments, and a batch's coder, reviewer, and review rounds | Kaneo |
+| Tasks, epics, deferred work, status, order, dependencies, task comments, and a batch's orchestrator, coder, reviewer, and review rounds | Kaneo |
 | Specs and questions docs | Outline |
 | Code, tests, config, guideline docs | The repo |
 | Drafts and other scratch state | `.rnfab/local/` (gitignored) |
 | Secrets | `.env` (gitignored), read only by scripts |
 
-Kaneo is the only source of a batch's state. A new session resumes from the tasks' statuses, and from the comments on the batch's first task, which name the coder and reviewer and list each review round. T3 Code owns threads, schedules, and pull request watches. They aren't durable state: a new session resumes a batch without them.
+Kaneo is the only source of a batch's state. A new session resumes from the tasks' statuses, and from the comments on the batch's first task, which name the orchestrator, coder, and reviewer and list each review round. T3 Code owns threads and pull request watches. They aren't durable state: a new session resumes a batch without them.
 
 Task keys link the repo to Kaneo. They appear only in commit messages and pull requests. Committed files never cite tracker items.
 
@@ -85,7 +83,7 @@ Task keys link the repo to Kaneo. They appear only in commit messages and pull r
 .rnfab/config.toml     this repo's own rnfab config
 AGENTS.md              this repo's rules and checks, for every runtime
 CLAUDE.md              imports AGENTS.md, for Claude Code
-README.md              install, setup, commands, and schedules
+README.md              install, setup, commands, and workflows
 adapters/codex/        Codex: MCP config snippet and install steps
 adapters/opencode/     OpenCode: MCP config snippet and install steps
 docs/guidelines/       guideline docs
@@ -118,10 +116,11 @@ Shared code lives only in `rnfab/`. `rnfab/cli.py` maps each subcommand to its m
 * **Scripts own Kaneo access.** Skills read and change Kaneo only with `rnfab kaneo` and `rnfab board`, which use the REST API and the `.env` key. An expired Kaneo MCP sign-in can't stop a skill. The Kaneo MCP server stays for the developer's own requests. Skills use the Outline MCP tools for docs.
 * **Short skills, scripts for exact work.** A skill states the goal, the hard rules, and when to stop, and leaves the tool calls to the agent. A step becomes a script only when it must be exact or cheap.
 * **Risk tiers set the gates.** `plan` labels each lone task or epic `tier-s`, `tier-m`, or `tier-l`. Small and medium work goes to To Do with no approval stop. Only large work waits for spec approval and task review. `task-style.md` has the tier table.
-* **Roles are chosen in the thread.** The coder is the agent the developer starts the thread with, and the request can name the reviewer. Neither goes in config or on task labels, so switching needs no edit. `work` records both in a task comment.
-* **A coder thread per task, in its own worktree.** Unblocked tasks build in parallel, and the main session holds only short summaries and stays cheap.
-* **A reviewer on another agent.** Before the pull request opens, an agent from another provider looks for reasons not to merge, for up to 3 rounds. The same provider reviews only when the request names it. A reviewer on another provider needs T3 Code; without one, the pull request says the cross-agent review didn't run.
+* **Roles are chosen in the thread.** The thread's model orchestrates, and a recipe in `skills/work/roles.md` picks a smaller coder and a reviewer from another provider. The request can name any role. None goes in config or on task labels, so switching needs no edit. `work` records all three in a task comment.
+* **The orchestrator doesn't code.** It plans, starts and merges the coders, and reads only their summaries, so the large model's tokens go to judgment, and a smaller model writes the code.
+* **A coder thread per task, in its own worktree.** Unblocked tasks build in parallel on the coder's model, and the main session holds only short summaries and stays cheap.
+* **A reviewer on another agent.** Before the pull request opens, an agent from another provider than the coder's looks for reasons not to merge, for up to 3 rounds. The same provider reviews only when the request names it. A reviewer on another provider needs T3 Code, or OpenCode with that provider configured; without one, the pull request says the cross-agent review didn't run.
 * **A pull request per batch, merged by the developer.** `work` commits each task on one branch and opens one pull request. Skills never push to the default branch or merge. After the merge, `work` cleans up the branch and closes the tasks and a finished epic.
-* **Scheduled runs, with a cap.** A T3 Code schedule starts the next ready batch. It starts none while a batch is building or the open agent pull requests are at `open_pr_cap`, so unreviewed work doesn't pile up.
+* **A cap on open pull requests.** Preflight starts no batch while the open agent pull requests are at `open_pr_cap`, so unreviewed work doesn't pile up.
 * **Diagrams render on the dev machine.** The `draw` skill runs a pinned `mcp-excalidraw-server` through `npx`, so concurrent sessions share no scene. It needs Node 20 or later.
 * **Guidelines in each repo,** so each project can differ, and reading one is a cheap local read.

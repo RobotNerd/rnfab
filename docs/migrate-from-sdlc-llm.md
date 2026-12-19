@@ -221,26 +221,6 @@ The skills no longer pin a model or name Claude Code's tools. They name capabili
 
 `rnfab notify` now has a `DONE` kind, and refuses an `ASK` that has no `--reply`. Upgrade the command, as in the install steps above. Then, in any script or hook of your own that calls `rnfab notify --kind ASK`, add `--reply "<the accepted answers>"`, or the call exits 1 and sends nothing. A `--kind DONE` call needs both `--link` and `--guide-link`.
 
-## Send a daily digest
-
-`rnfab digest` sends one notification listing the pull requests merged in the last 24 hours, the tasks waiting on you (In Review, and open `manual` and `validation` tasks), and the tasks In Progress. With nothing to list, it sends nothing. It needs `gh` on the path and signed in, and the Kaneo and notification settings that `rnfab notify` uses.
-
-1. Upgrade the command, as in the install steps above.
-
-2. Preview the message without sending it:
-
-   ```bash
-   rnfab digest --dry-run
-   ```
-
-3. To send it every day, schedule `rnfab digest` from the repo's directory, for example with cron.
-
-4. If a repo's `.claude/settings.json` lists the skills' commands, add this entry:
-
-   ```text
-   Bash(rnfab digest *)
-   ```
-
 ## Add the risk tier labels
 
 `plan` now gives each lone task and epic one tier label, and only a `tier-l` plan stops for spec approval and task review. Create the three labels once in each Kaneo workspace, in addition to the labels in the README's Kaneo setup:
@@ -268,8 +248,8 @@ Bash(rnfab preflight *)
 `work` now reviews each batch with a reviewer child thread, up to 3 rounds, before it opens the pull request. Findings left open lead the pull request body, and the notification is an ASK. No config or label changes.
 
 * To name the reviewer, end the request with `review with codex`, or another provider and model.
-* With none named, `work` uses the first available provider other than the thread's own, and stops with an ASK when there is none.
-* A reviewer on the thread's own provider runs only when the request names it, and the pull request body says so.
+* With none named, `work` uses the reviewer of its recipe, or the first available provider other than the coder's when that one is unavailable, and stops with an ASK when there is none.
+* A reviewer on the coder's own provider runs only when the request names it, and the pull request body says so.
 * Outside T3 Code, a reviewer on another provider can't run, and the pull request body says the cross-agent review didn't run.
 
 ## Close merged pull requests without a message
@@ -283,53 +263,67 @@ Bash(rnfab preflight *)
   gh auth status
   ```
 
-## Let a scheduled run start the next batch
+## Remove the scheduled runs
 
-`work` now takes a tick: a run whose prompt says `tick`, such as `/rnfab:work tick, review with codex`. It runs `rnfab next-batch`, and starts a batch only when no task is In Progress, the open agent pull requests are under `open_pr_cap`, and a To Do task is ready. Otherwise it changes nothing and sends nothing. No config or label changes.
+Earlier versions ran three T3 Code schedules, `rnfab tick`, `rnfab watchdog`, and `rnfab digest`, and the commands `rnfab next-batch` and `rnfab digest`. They are gone: `work` no longer takes a tick, and `rnfab notify` refuses the `DIGEST` kind. Do this once per repo or machine that set them up. Skip it where none were.
 
-1. Upgrade the command, as in the install steps above.
+1. In T3 Code, in each project that had them, delete the three schedules. Send this in any thread of the project:
 
-2. Check it from the repo's root. It prints `{"keys": [...]}`, with an empty list and a reason when no batch would start:
+   ```text
+   List this project's scheduled tasks. Delete the ones titled `rnfab tick`, `rnfab watchdog`, and `rnfab digest`, and leave the rest. Then list the tasks again.
+   ```
+
+   A good result: the second list has none of the three.
+
+2. Remove any cron entry, or other schedule, that runs `rnfab digest`. List the entries, and delete the line:
+
+   ```bash
+   crontab -l
+   ```
+
+3. In each repo's `.rnfab/config.toml`, delete these two lines if they are there:
+
+   ```toml
+   tick_interval_minutes = 60
+   worker_timeout_minutes = 60
+   ```
+
+4. If the config has `stop_hook = false` under `[notify]` only because of the schedules, set it back to `true` to get Stop hook messages again.
+
+5. If a repo's `.claude/settings.json`, or your user settings, lists the skills' commands, delete these two entries:
+
+   ```text
+   Bash(rnfab next-batch)
+   Bash(rnfab digest *)
+   ```
+
+6. Check that the commands are gone. Each of these should exit non-zero with `unknown command`:
 
    ```bash
    rnfab next-batch
    ```
 
-3. If a repo's `.claude/settings.json` lists the skills' commands, add this entry:
-
-   ```text
-   Bash(rnfab next-batch)
+   ```bash
+   rnfab digest
    ```
 
-## Create the T3 schedules
+7. Check that nothing still calls them. In T3 Code, list the project's scheduled tasks, and in a terminal, list the cron entries:
 
-Three T3 Code schedules run the factory: the tick, a watchdog for coder and reviewer threads that run too long, and the daily digest. Do this once per repo, after the steps above.
-
-1. Optionally, change the defaults. These go at the top level of `.rnfab/config.toml`, above the first `[section]`. If a key is already there, such as `open_pr_cap` from an earlier step, change its value instead of adding it again: a repeated key makes the file invalid. `rnfab` reads `open_pr_cap`; only the schedule prompts read the other two:
-
-   ```toml
-   open_pr_cap = 2
-   tick_interval_minutes = 60
-   worker_timeout_minutes = 60
+   ```bash
+   crontab -l
    ```
 
-2. If the config sets `stop_hook = true` under `[notify]`, turn it off, or the Stop hook sends a message each time a scheduled turn ends on Claude. To keep it, run the watchdog and digest threads on another provider:
+   A good result: no schedule or entry runs `rnfab tick`, `rnfab watchdog`, `rnfab digest`, or `rnfab next-batch`.
 
-   ```toml
-   stop_hook = false
-   ```
+## Code on a smaller model than the thread's
 
-3. Remove any other schedule you set up for `rnfab digest`, such as a cron entry, so it isn't sent twice.
+`work` now splits the thread's model, which orchestrates, from the coder threads, which run on a smaller model from the recipes in `skills/work/roles.md`: Claude Opus orchestrates, Claude Sonnet codes, and Codex Astra reviews; or Codex Astra orchestrates, Codex Sol codes, and Claude Opus reviews. No config or label changes.
 
-4. In T3 Code, start three threads in the repo's project, in its main checkout and not a worktree. Paste one prompt into each, from the README's [Schedules](../README.md#schedules) section: Tick, Watchdog, and Digest.
-
-5. Check them. In any of the three threads, send:
-
-   ```text
-   List this project's scheduled tasks, with each one's schedule and next run time.
-   ```
-
-   A good result lists `rnfab tick`, `rnfab watchdog`, and `rnfab digest`.
+* `work` picks the recipe for the thread's model, and stops with an ASK before any branch when none fits.
+* To change a role, name it in the request, such as `code with sonnet, review with codex`.
+* The `Roles:` comment now names the orchestrator too. A batch resumed from an older comment keeps its coder and reviewer.
+* In a repo, `skills/work/roles.md` is an installed copy that updates overwrite. When a batch uses a mix that isn't a recipe, its pull request body gives a row to add by hand.
+* Where a runtime can't start a recipe's coder, the coder uses the session's model, and the pull request body says so. A coder the request names that it can't start is an ASK. `skills/capabilities.md` lists each runtime.
 
 ## Use the skills from Codex or OpenCode
 
