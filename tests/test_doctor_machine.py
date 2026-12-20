@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 import textwrap
+import time
 from types import SimpleNamespace
 from unittest import mock
 
@@ -90,16 +91,19 @@ class Machine:
 
     def __init__(self, root):
         self.root = root
-        self.home = root / "home"
+        # The spaces make a fix that quotes nothing fail.
+        self.home = root / "home dir"
         self.bin = root / "bin"
         self.home.mkdir()
         self.bin.mkdir()
         self.calls = root / "calls.log"
         self.calls.write_text("")
         self.sleeps = []
+        self.skills_remote = None
+        self.now = 0
         self.gh_state = root / "gh-hosts.json"
         self.program("git", f'exec {shutil.which("git")} "$@"')
-        self.remote = root / "remote.git"
+        self.remote = root / "remote repo.git"
         self.commits = self.make_remote()
         self.repo = root / "repo"
         (self.repo / ".rnfab").mkdir(parents=True)
@@ -135,7 +139,7 @@ class Machine:
     def remove_program(self, name):
         (self.bin / name).unlink()
 
-    def install_command(self, installer="uv", commit=None, vcs=True):
+    def install_command(self, installer="uv", commit=None, vcs=True, override=None):
         folder = self.root / ("uv-tools" if installer == "uv" else "pipx-venvs") / "rnfab"
         (folder / "bin").mkdir(parents=True, exist_ok=True)
         (folder / "bin/rnfab").write_text("#!/bin/sh\n")
@@ -153,7 +157,7 @@ class Machine:
             record["vcs_info"] = {"commit_id": commit or self.newest, "vcs": "git"}
         else:
             record["dir_info"] = {"editable": True}
-        (dist_info / "direct_url.json").write_text(json.dumps(record))
+        (dist_info / "direct_url.json").write_text(json.dumps(record if override is None else override))
         (self.bin / "rnfab").unlink(missing_ok=True)
         (self.bin / "rnfab").symlink_to(folder / "bin/rnfab")
 
@@ -242,13 +246,49 @@ class Machine:
             """,
         )
 
+    def sleep(self, seconds):
+        """Stand in for sleep: no real wait, and a clock that moves only by what was slept."""
+        self.sleeps.append(seconds)
+        self.now += seconds
+
+    def make_skills_remote(self):
+        """Make a git remote that holds the skills, and return the settings that let `git clone` of rnfab reach it."""
+        work = self.root / "skills-work"
+        work.mkdir()
+        git(work, "init", "--quiet", "--initial-branch=main")
+        (work / "skills/plan").mkdir(parents=True)
+        (work / "skills/plan/SKILL.md").write_text("---\nname: plan\n---\n")
+        git(work, "add", ".")
+        git(work, "commit", "--quiet", "-m", "skills")
+        remote = self.root / "skills remote.git"
+        git(work, "clone", "--bare", "--quiet", ".", str(remote))
+        self.skills_remote = remote
+
+    def fix_environment(self):
+        """The environment a developer's shell has, with the GitHub address of rnfab leading to the fake remote."""
+        environment = {
+            "GIT_CONFIG_NOSYSTEM": "1",
+            "HOME": str(self.home),
+            "PATH": f"{self.bin}{os.pathsep}/usr/bin{os.pathsep}/bin",
+        }
+        if self.skills_remote:
+            environment.update(
+                {
+                    "GIT_CONFIG_COUNT": "1",
+                    "GIT_CONFIG_KEY_0": f"url.{self.skills_remote}.insteadOf",
+                    "GIT_CONFIG_VALUE_0": "https://github.com/RobotNerd/rnfab",
+                }
+            )
+        return environment
+
     def doctor(self, *arguments):
         """Run `rnfab doctor` in this process, so the waits between retries can be skipped."""
         environment = {"GIT_CONFIG_NOSYSTEM": "1", "HOME": str(self.home), "PATH": str(self.bin)}
         output, errors = io.StringIO(), io.StringIO()
         with (
             mock.patch.dict(os.environ, environment, clear=True),
-            mock.patch.object(machine_checks, "sleep", self.sleeps.append),
+            mock.patch.object(machine_checks, "sleep", self.sleep),
+            mock.patch.object(machine_checks, "monotonic", lambda: self.now),
             contextlib.chdir(self.repo),
             contextlib.redirect_stdout(output),
             contextlib.redirect_stderr(errors),
@@ -318,7 +358,7 @@ def test_machine_is_checked_when_no_group_is_named(machine):
         ),
         (lambda machine: machine.install_command(commit=machine.old), "install-mismatch", "uv tool upgrade rnfab"),
         (
-            lambda machine: (machine.root / "home/.claude/plugins/installed_plugins.json").unlink(),
+            lambda machine: (machine.home / ".claude/plugins/installed_plugins.json").unlink(),
             "plugin",
             "claude plugin install",
         ),
@@ -474,7 +514,10 @@ def test_warning_only_when_the_remote_cannot_be_read(machine):
     result = machine.doctor("--machine")
 
     assert result.returncode == 0, result.stderr
-    assert only(result, "warnings")["check"] == "install-version"
+    warning = only(result, "warnings")
+    assert warning["check"] == "install-version"
+    # The remote's path has a space, so the command to run holds it as one word.
+    assert str(machine.remote) in shlex.split(warning["fix"].split("`")[1])
 
 
 def edit_repo_config(machine, old, new):
@@ -582,8 +625,7 @@ def test_warning_when_gh_cannot_say(machine):
 def run_fix(machine, problem):
     """Run the fix's command with the fake home, as the developer would paste it."""
     command = problem["fix"].split("`")[1]
-    environment = {"HOME": str(machine.home), "PATH": f"{machine.bin}{os.pathsep}/usr/bin{os.pathsep}/bin"}
-    subprocess.run(["sh", "-c", command], capture_output=True, check=True, env=environment, text=True)
+    subprocess.run(["sh", "-c", command], capture_output=True, check=True, env=machine.fix_environment(), text=True)
 
 
 def break_link_with_file(path):
@@ -720,3 +762,169 @@ def test_the_machine_is_still_checked_when_the_config_cannot_be_read(machine, co
     result = machine.doctor("--machine")
 
     assert [problem["check"] for problem in report_of(result)["problems"]] == ["gh"]
+
+
+def make_clone(machine):
+    clone = machine.home / ".local/share/rnfab"
+    git(machine.root, "clone", "--quiet", str(machine.skills_remote), str(clone))
+    return clone
+
+
+@pytest.mark.parametrize("runtime", ["codex", "opencode"])
+@pytest.mark.parametrize(
+    "state",
+    ["absent", "git-skills-emptied", "git-skills-folder-gone", "plain-empty-skills-folder", "plain-other-files"],
+)
+def test_the_fix_restores_the_skills_and_deletes_nothing_in_any_state_of_the_clone(machine, runtime, state):
+    getattr(machine, f"install_{runtime}")()
+    machine.make_skills_remote()
+    clone = machine.home / ".local/share/rnfab"
+    if state.startswith("git"):
+        make_clone(machine)
+        shutil.rmtree(clone / "skills/plan" if state == "git-skills-emptied" else clone / "skills")
+    elif state == "plain-empty-skills-folder":
+        (clone / "skills").mkdir(parents=True)
+    elif state == "plain-other-files":
+        clone.mkdir(parents=True)
+        (clone / "notes.txt").write_text("the developer's own file")
+    link = machine.skills_link_path(runtime)
+    link.parent.mkdir(parents=True, exist_ok=True)
+    link.symlink_to(clone / "skills")
+
+    problem = next(p for p in report_of(machine.doctor("--machine"))["problems"] if p["check"] == f"{runtime}-skills")
+    run_fix(machine, problem)
+
+    assert machine.doctor("--machine").returncode == 0
+    assert (clone / "skills/plan/SKILL.md").is_file()
+    if state == "plain-other-files":
+        kept = list(machine.home.glob(".local/share/rnfab.old*/notes.txt"))
+        assert [path.read_text() for path in kept] == ["the developer's own file"]
+
+
+def test_fix_quotes_the_url_in_the_mcp_fix_for_each_runtime(machine):
+    edit_repo_config(machine, "https://outline.example.com", "https://outline.example.com/a&b")
+    machine.install_codex(servers=("kaneo",))
+    machine.install_opencode(servers=("kaneo",))
+    machine.link_skills("codex")
+    machine.link_skills("opencode")
+
+    fixes = [p["fix"] for p in report_of(machine.doctor("--machine"))["problems"]]
+
+    assert len(fixes) == 2
+    for fix in fixes:
+        words = shlex.split(fix.split("`")[1])
+        assert words[words.index("--url") + 1] == "https://outline.example.com/a&b/mcp"
+
+
+@pytest.mark.parametrize("runtime", ["codex", "opencode"])
+def test_fix_says_to_set_the_url_first_when_the_config_has_no_usable_url(machine, runtime):
+    edit_repo_config(machine, 'url = "https://outline.example.com"', 'url = "outline.example.com"')
+    getattr(machine, f"install_{runtime}")(servers=("kaneo",))
+    machine.link_skills(runtime)
+
+    problem = only(machine.doctor("--machine"))
+
+    assert "outline.url" in problem["fix"]
+    assert "<" not in problem["fix"]
+    assert "mcp add" not in problem["fix"]
+
+
+def test_plugin_option_fix_says_to_set_the_url_first_when_the_config_has_no_usable_url(machine):
+    edit_repo_config(machine, 'url = "https://outline.example.com"', 'url = "outline.example.com"')
+    machine.install_claude(unconfigured=("outline_url",))
+
+    problem = only(machine.doctor("--machine"))
+
+    assert "outline.url" in problem["fix"]
+    assert "<" not in problem["fix"]
+    assert "--values-stdin" not in problem["fix"]
+
+
+def test_fix_names_the_default_host_when_the_remotes_host_is_not_a_host_name(machine):
+    use_remote(machine, "https://evil;touch.example.com/owner/repo.git")
+    machine.set_gh_hosts({})
+
+    problem = only(machine.doctor("--machine"))
+
+    assert ";" not in problem["fix"]
+    assert "github.com" in problem["fix"]
+
+
+def test_fix_holds_a_check_commands_program_as_one_word(machine):
+    edit_repo_config(machine, 'lint_command = ""', 'lint_command = "weird;prog check"')
+
+    problem = only(machine.doctor("--machine"))
+
+    assert shlex.split(problem["fix"].split("`")[1]) == ["weird;prog"]
+
+
+@pytest.mark.parametrize(
+    "plugins",
+    [{"rnfab@rnfab": ["text"]}, {"rnfab@rnfab": "text"}, {"rnfab@rnfab": [{"scope": "user", "gitCommitSha": 5}]}],
+    ids=["text-record", "text-records", "number-commit"],
+)
+def test_no_crash_when_the_plugins_record_has_an_odd_shape(machine, plugins):
+    path = machine.home / ".claude/plugins/installed_plugins.json"
+    path.write_text(json.dumps({"version": 2, "plugins": plugins}))
+
+    result = machine.doctor("--machine")
+
+    assert not [p for p in report_of(result)["problems"] if p["check"].endswith("-crashed")]
+
+
+@pytest.mark.parametrize(
+    "record",
+    [{"vcs_info": "text", "url": 5}, {"vcs_info": {"commit_id": 5}}, [], "text"],
+    ids=["text-vcs", "number-commit", "list", "text"],
+)
+def test_no_crash_when_the_commands_install_record_has_an_odd_shape(machine, record):
+    machine.install_command(override=record)
+
+    result = machine.doctor("--machine")
+
+    assert not [p for p in report_of(result)["problems"] if p["check"].endswith("-crashed")]
+
+
+@pytest.mark.parametrize(
+    "setting",
+    ["remote = 5", "lint_command = 5", 'test_command = ["x"]', "kaneo = 5"],
+    ids=["remote", "lint", "test", "kaneo"],
+)
+def test_no_crash_when_a_config_setting_has_the_wrong_type(machine, setting):
+    key = setting.split(" = ")[0]
+    path = machine.repo / ".rnfab/config.toml"
+    lines = [line for line in path.read_text().splitlines() if not line.startswith(f"{key} =")]
+    if key == "kaneo":
+        text = "\n".join(
+            line for line in lines if not line.startswith(("project_", "workspace_", "[kaneo]", 'url = "https://kaneo'))
+        )
+    else:
+        text = "\n".join(lines)
+    path.write_text(setting + "\n" + text + "\n")
+
+    result = machine.doctor("--machine")
+
+    assert not [p for p in report_of(result)["problems"] if p["check"].endswith("-crashed")]
+
+
+def test_the_listing_gives_up_within_ten_seconds_in_all_when_no_servers_load(machine):
+    machine.install_opencode(servers=())
+    machine.link_skills("opencode")
+
+    machine.doctor("--machine")
+
+    assert 1 < machine.calls.read_text().count("opencode mcp list")
+    assert sum(machine.sleeps) <= 10
+
+
+def test_one_warning_and_no_long_wait_when_opencode_stalls(machine, monkeypatch):
+    machine.program("opencode", "exec /bin/sleep 60")
+    machine.link_skills("opencode")
+    monkeypatch.setattr(machine_checks, "OPENCODE_LISTING_DEADLINE_SECONDS", 1)
+
+    started = time.monotonic()
+    result = machine.doctor("--machine")
+
+    assert time.monotonic() - started < 10
+    assert only(result, "warnings")["check"] == "opencode-mcp"
+    assert report_of(result)["problems"] == []

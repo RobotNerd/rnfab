@@ -15,7 +15,7 @@ import shutil
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
-from time import sleep
+from time import monotonic, sleep
 
 from rnfab import expected
 from rnfab.config import ConfigError, load_config, lookup
@@ -35,8 +35,13 @@ SSH_URL = re.compile(r"^[\w.+-]+://(?:[^@/]+@)?([^/:]+)")
 # The short form `user@host:path`.
 SCP_URL = re.compile(r"^(?:[^@/\s]+@)?([^/:\s]+):(?!//)")
 # The background server of OpenCode answers "none" while it is still loading, so a listing is asked for again.
-OPENCODE_LIST_ATTEMPTS = 5
-OPENCODE_LIST_WAIT_SECONDS = 3
+# The whole listing, with its tries and waits, gets this long, so a machine with no servers isn't held up.
+OPENCODE_LISTING_DEADLINE_SECONDS = 10
+OPENCODE_LIST_WAIT_SECONDS = 2
+MIN_COMMAND_TIMEOUT_SECONDS = 1
+# A host name has no characters a shell reads.
+HOST_NAME = re.compile(r"^[A-Za-z0-9.-]+$")
+HTTP_URL = re.compile(r"^https?://\S+$")
 OPENCODE_NO_SERVERS = "no mcp servers configured"
 # A listing line is a status mark, the server's name, then its status.
 OPENCODE_SERVER_LINE = re.compile(r"^\s*[^\w\s]+\s+([\w.-]+)(?:\s|$)", re.MULTILINE)
@@ -85,7 +90,7 @@ def read_config(repo_root):
         return {}
 
 
-def run(arguments, environment=None):
+def run(arguments, environment=None, timeout=COMMAND_TIMEOUT_SECONDS):
     """Run a read-only command. Return the finished process, or None when it timed out or couldn't start."""
     try:
         return subprocess.run(
@@ -96,7 +101,7 @@ def run(arguments, environment=None):
             errors="replace",
             stdin=subprocess.DEVNULL,
             text=True,
-            timeout=COMMAND_TIMEOUT_SECONDS,
+            timeout=timeout,
         )
     except (OSError, subprocess.TimeoutExpired):
         return None
@@ -124,18 +129,18 @@ def check_gh(repo_root, config, findings):
         findings.warning(
             "gh",
             f"`gh auth status` couldn't say whether gh is signed in to {host}: {gh_failure(result)}",
-            f"Run `gh auth status --hostname {host}` and fix what it reports.",
+            f"Run `gh auth status --hostname {shlex.quote(host)}` and fix what it reports.",
         )
         return
     active = next((account for account in hosts.get(host) or [] if account.get("active")), None)
-    login_fix = f"Run `gh auth login --hostname {host}`."
+    login_fix = f"Run `gh auth login --hostname {shlex.quote(host)}`."
     if active is None:
         findings.problem("gh", f"gh isn't signed in to {host}, the host of this repo's remote", login_fix)
     elif active.get("state") == "timeout":
         findings.warning(
             "gh",
             f"gh couldn't reach {host} to check its login",
-            f"Check the network, then run `gh auth status --hostname {host}`.",
+            f"Check the network, then run `gh auth status --hostname {shlex.quote(host)}`.",
         )
     elif active.get("state") != "success":
         findings.problem("gh", f"gh's login to {host} was refused, so it needs a new one", login_fix)
@@ -163,14 +168,18 @@ def read_gh_hosts(result):
 
 def find_remote_host(repo_root, config):
     """Return the host of the repo's remote, which is the host gh has to be signed in to."""
-    result = run(["git", "-C", str(repo_root), "remote", "get-url", config.get("remote") or "origin"])
+    remote = lookup(config, "remote")
+    remote = remote if isinstance(remote, str) and remote else "origin"
+    result = run(["git", "-C", str(repo_root), "remote", "get-url", "--", remote])
     url = result.stdout.strip() if result and result.returncode == 0 else ""
     match = SSH_URL.match(url) or SCP_URL.match(url)
-    return match.group(1) if match else DEFAULT_GIT_HOST
+    return match.group(1) if match and HOST_NAME.match(match.group(1)) else DEFAULT_GIT_HOST
 
 
 def check_check_commands(repo_root, config, findings):
-    for name, command, program in find_unusable_commands(repo_root, config):
+    # A setting that isn't text is the files group's finding.
+    texts = {name: value for name, value in config.items() if isinstance(value, str)}
+    for name, command, program in find_unusable_commands(repo_root, texts):
         if program is None:
             findings.problem(
                 "check-command",
@@ -188,7 +197,7 @@ def check_check_commands(repo_root, config, findings):
             findings.problem(
                 "check-command",
                 f"{name} {command!r}: {program} isn't on the path",
-                f"Install `{program}`, or fix `{name}` in .rnfab/config.toml.",
+                f"Install `{shlex.quote(program)}`, or fix `{name}` in .rnfab/config.toml.",
             )
 
 
@@ -208,8 +217,9 @@ def check_node(findings):
 
 
 def configured_url(config, key, suffix=""):
+    """Return the URL the config has at `key`, with `suffix` added, or None when it isn't an http(s) URL."""
     url = lookup(config, key)
-    return f"{url.rstrip('/')}{suffix}" if isinstance(url, str) and url else None
+    return f"{url.rstrip('/')}{suffix}" if isinstance(url, str) and HTTP_URL.match(url) else None
 
 
 def check_claude(config, findings):
@@ -219,6 +229,7 @@ def check_claude(config, findings):
     if plugin is None:
         return None
     commit = plugin.get("gitCommitSha")
+    commit = commit if isinstance(commit, str) and commit else None
     if not commit:
         findings.warning(
             "install-version",
@@ -236,13 +247,16 @@ def check_claude(config, findings):
         )
         return commit
     for option in unset:
-        value = configured_url(config, expected.PLUGIN_OPTIONS.get(option, "")) or f"<your {option}>"
-        values = shlex.quote(json.dumps({option: value}))
-        findings.problem(
-            "plugin-option",
-            f"the plugin option {option} isn't set",
-            f"Run `echo {values} | claude plugin configure {expected.PLUGIN_ID} --values-stdin`.",
-        )
+        url_key = expected.PLUGIN_OPTIONS.get(option)
+        url = configured_url(config, url_key) if url_key else None
+        if url:
+            values = shlex.quote(json.dumps({option: url}))
+            fix = f"Run `echo {values} | claude plugin configure {expected.PLUGIN_ID} --values-stdin`."
+        elif url_key:
+            fix = f"Set `{url_key}` in .rnfab/config.toml to your URL, then run `rnfab doctor` again for the command."
+        else:
+            fix = f"Set {option} with `/plugin configure rnfab` in Claude Code."
+        findings.problem("plugin-option", f"the plugin option {option} isn't set", fix)
     return commit
 
 
@@ -253,7 +267,7 @@ def read_required_unset_options(result):
     try:
         listing = json.loads(result.stdout)
         schema, unconfigured = listing["schema"], listing["unconfigured"]
-        return [option for option in unconfigured if schema.get(option, {}).get("required")]
+        return [option for option in unconfigured if isinstance(option, str) and schema.get(option, {}).get("required")]
     except (AttributeError, KeyError, TypeError, ValueError):
         return None
 
@@ -266,6 +280,8 @@ def read_plugin_record(claude_dir, findings):
     except FileNotFoundError:
         records = []
     except (KeyError, AttributeError, OSError, ValueError):
+        records = None
+    if not isinstance(records, list) or not all(isinstance(record, dict) for record in records):
         findings.warning("plugin", f"{path} couldn't be read", "Run `claude plugin list` to see what is installed.")
         return None
     if not records:
@@ -284,6 +300,16 @@ def holds_skills(link):
     return link.is_dir() and any(link.glob(f"*/{SKILL_FILE}"))
 
 
+def unused_name(path):
+    """Return `path` with `.old` added, and a number when that is taken, so a move aside never replaces anything."""
+    candidate = Path(f"{path}.old")
+    number = 2
+    while os.path.lexists(candidate):
+        candidate = Path(f"{path}.old-{number}")
+        number += 1
+    return candidate
+
+
 def check_skills_link(runtime, link, home, findings):
     if holds_skills(link):
         return
@@ -294,25 +320,38 @@ def check_skills_link(runtime, link, home, findings):
     else:
         detail = f"{link} is a file, not a link to the skills folder"
     clone = home / expected.SKILLS_CLONE
-    steps = [
-        f"mkdir -p {shlex.quote(str(link.parent))}",
-        f"ln -sfn {shlex.quote(str(clone / 'skills'))} {shlex.quote(str(link))}",
-    ]
+    quoted_clone = shlex.quote(str(clone))
+    steps = []
+    if not holds_skills(clone / "skills"):
+        if not os.path.lexists(clone):
+            steps.append(f"git clone {expected.REPO_URL} {quoted_clone}")
+        else:
+            detail += f", and the clone at {clone} has no skills in it"
+            if (clone / ".git").exists():
+                steps.append(f"git -C {quoted_clone} restore skills")
+            else:
+                # Nothing in a clone that isn't git can be restored, and it might hold the developer's files.
+                steps.append(f"mv {quoted_clone} {shlex.quote(str(unused_name(clone)))}")
+                steps.append(f"git clone {expected.REPO_URL} {quoted_clone}")
+    steps.append(f"mkdir -p {shlex.quote(str(link.parent))}")
     if link.exists() and not link.is_symlink():
         # ln would put the link inside a folder, and `-f` would delete a file.
-        steps.insert(1, f"mv {shlex.quote(str(link))} {shlex.quote(str(link) + '.old')}")
-    if not (clone / "skills").is_dir():
-        steps.insert(0, f"git clone {expected.REPO_URL} {shlex.quote(str(clone))}")
+        steps.append(f"mv {shlex.quote(str(link))} {shlex.quote(str(unused_name(link)))}")
+    steps.append(f"ln -sfn {shlex.quote(str(clone / 'skills'))} {shlex.quote(str(link))}")
     findings.problem(f"{runtime}-skills", detail, f"Run `{' && '.join(steps)}`.")
 
 
 def report_missing_servers(runtime, config, listed, findings, fix_for):
     for server, (url_key, path) in expected.MCP_SERVERS.items():
         if server not in listed:
-            url = configured_url(config, url_key, path) or f"<your {server} URL>{path}"
-            findings.problem(
-                f"{runtime}-mcp", f"the {server} MCP server isn't set up in {runtime}", fix_for(server, url)
+            url = configured_url(config, url_key, path)
+            fix = (
+                fix_for(server, shlex.quote(url))
+                if url
+                else f"Set `{url_key}` in .rnfab/config.toml to your {server} URL, "
+                "then run `rnfab doctor` again for the command."
             )
+            findings.problem(f"{runtime}-mcp", f"the {server} MCP server isn't set up in {runtime}", fix)
 
 
 def check_codex_servers(config, findings):
@@ -334,14 +373,19 @@ def check_codex_servers(config, findings):
 
 
 def list_opencode_servers():
-    """Return OpenCode's `mcp list` result, asking again while its server answers that none are configured."""
-    for attempt in range(OPENCODE_LIST_ATTEMPTS):
-        result = run(["opencode", "mcp", "list"])
+    """Return OpenCode's `mcp list` result, asking again while its server answers that none are configured.
+
+    The tries and the waits between them share one deadline.
+    """
+    deadline = monotonic() + OPENCODE_LISTING_DEADLINE_SECONDS
+    while True:
+        timeout = max(MIN_COMMAND_TIMEOUT_SECONDS, min(COMMAND_TIMEOUT_SECONDS, deadline - monotonic()))
+        result = run(["opencode", "mcp", "list"], timeout=timeout)
         if result is None or result.returncode != 0 or OPENCODE_NO_SERVERS not in result.stdout.lower():
             return result
-        if attempt < OPENCODE_LIST_ATTEMPTS - 1:
-            sleep(OPENCODE_LIST_WAIT_SECONDS)
-    return result
+        if deadline - monotonic() <= OPENCODE_LIST_WAIT_SECONDS:
+            return result
+        sleep(OPENCODE_LIST_WAIT_SECONDS)
 
 
 def check_opencode_servers(config, findings):
@@ -404,8 +448,15 @@ def find_command_install():
             record = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             continue
-        commit = record.get("vcs_info", {}).get("commit_id")
-        url = record.get("url", "").removeprefix("git+") or None
+        if not isinstance(record, dict):
+            continue
+        vcs = record.get("vcs_info")
+        commit = vcs.get("commit_id") if isinstance(vcs, dict) else None
+        commit = commit if isinstance(commit, str) and commit else None
+        url = record.get("url")
+        url = url.removeprefix("git+") if isinstance(url, str) and url else None
+        # A URL that starts with a dash would be read by git as an option.
+        url = None if url and url.startswith("-") else url
     return CommandInstall(commit, installer, url)
 
 
@@ -466,7 +517,7 @@ def check_versions(command, plugin_commit, clone, findings):
         findings.warning(
             "install-version",
             f"the newest commit on {expected.MAIN_BRANCH} couldn't be read from {url}: {why_not}",
-            f"Check the network, then run `git ls-remote {url} refs/heads/{expected.MAIN_BRANCH}`.",
+            f"Check the network, then run `git ls-remote {shlex.quote(url)} refs/heads/{expected.MAIN_BRANCH}`.",
         )
     compare(installs, main_commit, findings)
 
