@@ -1,7 +1,8 @@
 """SessionStart hook: put the in-progress and in-review tasks in the session's context.
 
-Claude Code adds this hook's stdout to the context. The plugin's hooks run in every
-project it's enabled in, so a project without .rnfab/config.toml is skipped silently.
+Claude Code adds this hook's stdout to the context. When doctor's file checks find problems, a last
+line says how many, so the developer learns of them without running anything. The plugin's hooks run
+in every project it's enabled in, so a project without .rnfab/config.toml is skipped silently.
 The hook never blocks the session: it always exits 0.
 """
 
@@ -11,7 +12,8 @@ import json
 import sys
 
 from rnfab import board
-from rnfab.config import ConfigError, find_repo_root, load_config
+from rnfab.config import CONFIG_PATH, LEGACY_CONFIG_PATH, ConfigError, find_repo_root, load_config
+from rnfab.doctor_checks import files
 
 HEADING = "Kaneo tasks in progress or needing review (key, status, title, labels, blockers, id):"
 STATUSES = "in-progress,in-review"
@@ -20,8 +22,15 @@ STATUSES = "in-progress,in-review"
 def main(api=None):
     try:
         repo_root = find_repo_root(hook_input().get("cwd"))
-        load_config(repo_root)
     except (ConfigError, ValueError):
+        return 0
+    try:
+        load_config(repo_root)
+    except ConfigError:
+        # A config that can't be loaded is a file problem the developer needs to hear about, but with
+        # no usable config there's no board to read. A repo with no config at all stays silent.
+        if (repo_root / CONFIG_PATH).is_file() or (repo_root / LEGACY_CONFIG_PATH).is_file():
+            print(files_line(repo_root), end="")
         return 0
 
     output, errors = io.StringIO(), io.StringIO()
@@ -37,7 +46,20 @@ def main(api=None):
         print(f"{HEADING}\n{output.getvalue().rstrip()}")
     else:
         print("No Kaneo tasks are in progress or needing review.")
+    print(files_line(repo_root), end="")
     return 0
+
+
+def files_line(repo_root):
+    """Return the line that counts the file problems, or "" when there are none or the check fails."""
+    try:
+        count = len(files.check_files(repo_root).problems)
+    except Exception:  # noqa: BLE001 - a failing check must never block the session from starting
+        return ""
+    if not count:
+        return ""
+    noun = "problem" if count == 1 else "problems"
+    return f"rnfab found {count} {noun} in this repo's files. Run `rnfab doctor` to see them.\n"
 
 
 def hook_input():

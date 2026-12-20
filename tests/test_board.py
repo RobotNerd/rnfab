@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 
 from rnfab import board, status
+from rnfab.doctor_checks import Findings, files
 
 ROOT = Path(__file__).resolve().parent.parent
 BOARD = [sys.executable, "-m", "rnfab", "board"]
@@ -146,6 +147,8 @@ def test_the_hook_prints_nothing_outside_a_set_up_repo(tmp_path):
 
 
 def run_hook(repo, monkeypatch, capsys, api):
+    # These tests cover the task list, and their bare repo would have file problems.
+    monkeypatch.setattr(files, "check_files", lambda repo_root: Findings())
     monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps({"cwd": str(repo)})))
     exit_code = status.main(api=api)
     return exit_code, capsys.readouterr().out

@@ -4,6 +4,7 @@ Request URLs can hold a secret (a webhook URL or a bot token), so no error here
 includes the URL.
 """
 
+import http.client
 import json
 import time
 import urllib.error
@@ -43,13 +44,14 @@ def service_reason(body):
 
 
 def send_once(url, payload, user_agent):
-    request = urllib.request.Request(
-        url,
-        data=json.dumps(payload).encode(),
-        headers={"Content-Type": "application/json", "User-Agent": user_agent},
-        method="POST",
-    )
+    # An invalid URL raises errors whose text quotes the URL, so only what went wrong is reported.
     try:
+        request = urllib.request.Request(
+            url,
+            data=json.dumps(payload).encode(),
+            headers={"Content-Type": "application/json", "User-Agent": user_agent},
+            method="POST",
+        )
         with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:
             return response.status, response.headers, parse_body(response.read())
     except urllib.error.HTTPError as error:
@@ -57,6 +59,8 @@ def send_once(url, payload, user_agent):
     except (urllib.error.URLError, OSError) as error:
         reason = getattr(error, "reason", error)
         raise NotifierError(f"network error: {type(reason).__name__}") from None
+    except (ValueError, http.client.HTTPException):
+        raise NotifierError("the URL isn't a valid http:// or https:// address") from None
 
 
 def parse_body(raw):

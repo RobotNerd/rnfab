@@ -1,0 +1,121 @@
+"""What a configured repo looks like: its config keys, retired settings, ignore lines, .env key names, and the
+Kaneo columns and labels and the Outline folder it needs.
+
+`rnfab doctor` compares a repo with this. Each key listed here is read by code or by a skill.
+"""
+
+AGENTS_FILE = "AGENTS.md"
+CLAUDE_FILE = "CLAUDE.md"
+CLAUDE_IMPORT_LINE = "@AGENTS.md"
+
+ENV_KEYS = (
+    "DISCORD_WEBHOOK_URL",
+    "KANEO_API_KEY",
+    "OUTLINE_API_KEY",
+    "TELEGRAM_BOT_TOKEN",
+    "TELEGRAM_CHAT_ID",
+)
+
+# The .env values that are secrets, which are hidden in any output. The chat id isn't one.
+SECRET_ENV_KEYS = ("KANEO_API_KEY", "OUTLINE_API_KEY", "TELEGRAM_BOT_TOKEN")
+# The .env values that are URLs with a secret in them.
+SECRET_URL_ENV_KEYS = ("DISCORD_WEBHOOK_URL",)
+
+# Where rnfab installs from, and the branch every install follows.
+REPO_URL = "https://github.com/RobotNerd/rnfab"
+MAIN_BRANCH = "main"
+PLUGIN_ID = "rnfab@rnfab"
+# Diagrams run `npx`, which needs this Node version or later.
+MIN_NODE_MAJOR = 20
+
+# The plugin's required options, each with the config key that holds the same URL.
+PLUGIN_OPTIONS = {"kaneo_url": "kaneo.url", "outline_url": "outline.url"}
+
+# The MCP servers Codex and OpenCode need, each with the config key for its base URL and its path.
+MCP_SERVERS = {"kaneo": ("kaneo.url", "/api/mcp"), "outline": ("outline.url", "/mcp")}
+
+# The skills the plugin ships, which are the folders in skills/. A skills link has to lead to all of them.
+SHIPPED_SKILLS = ("draw", "groom", "plan", "work")
+
+# Where each runtime reads skills from, and the clone the link points into, all under the home folder.
+CODEX_SKILLS_LINK = ".agents/skills/rnfab"
+OPENCODE_SKILLS_LINK = ".config/opencode/skills/rnfab"
+SKILLS_CLONE = ".local/share/rnfab"
+
+# Lines .gitignore needs, so secrets and local state are never committed.
+IGNORE_LINES = (".env", ".rnfab/local/")
+
+# Keys that must be set. The three check commands may be "": an empty one means the repo has no such check.
+REQUIRED_KEYS = (
+    "branch_prefix",
+    "config_version",
+    "format_command",
+    "kaneo.project_id",
+    "kaneo.project_slug",
+    "kaneo.url",
+    "kaneo.workspace_id",
+    "lint_command",
+    "outline.collection_id",
+    "outline.url",
+    "remote",
+    "test_command",
+    "throwaway_test_dir",
+)
+EMPTY_ALLOWED_KEYS = ("format_command", "lint_command", "test_command")
+
+# Every key something reads, as a tree. A table's value lists its keys, and a key read as a whole is None.
+# An array of tables, such as notify.channels, lists the keys of each of its tables.
+KNOWN_SETTINGS = {
+    "branch_prefix": None,
+    "config_version": None,
+    "format_command": None,
+    "kaneo": {"project_id": None, "project_slug": None, "url": None, "workspace_id": None},
+    "lint_command": None,
+    "notify": {
+        "channels": {"api_url": None, "role": None, "type": None},
+        "emoji": None,
+        "enabled": None,
+        "stop_hook": None,
+    },
+    "open_pr_cap": None,
+    "outline": {"collection_id": None, "url": None},
+    "quality_gate_attempts": None,
+    "reference_check": {"allow": None},
+    "remote": None,
+    "test_command": None,
+    "throwaway_test_dir": None,
+}
+
+# Settings that were removed, each with how to fix it. A repo still setting one has a problem, not a warning.
+RETIRED_SETTINGS = {
+    "notify.channels.chat_id": "Move the value to TELEGRAM_CHAT_ID in .env, then delete the key.",
+    "tick_interval_minutes": "Delete the key. Scheduled runs were removed.",
+    "time_tracking": "Delete the [time_tracking] section. Time tracking was removed.",
+    "worker_timeout_minutes": "Delete the key. Nothing reads it.",
+}
+
+# The Kaneo columns a project needs, in this order. `planned` and `archived` are built-in statuses, not columns.
+KANEO_COLUMNS = ("to-do", "in-progress", "in-review", "done")
+KANEO_FINAL_COLUMN = "done"
+
+# The labels the workspace needs.
+KANEO_LABELS = (
+    "bug",
+    "chore",
+    "deferred",
+    "docs",
+    "epic",
+    "feature",
+    "follow-up",
+    "manual",
+    "needs-refinement",
+    "refactor",
+    "tier-l",
+    "tier-m",
+    "tier-s",
+    "validation",
+    "wont-do",
+)
+
+# The folder, at the top of the Outline collection, that holds specs and questions docs.
+OUTLINE_SPEC_FOLDER = "spec"

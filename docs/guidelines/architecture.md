@@ -28,9 +28,9 @@ Tasks live in Kaneo. Specs and questions docs live in Outline. Each project's re
 | Capability table (`skills/capabilities.md`) | Maps each capability a skill names, such as starting a child thread, to its tool in T3 Code, Claude Code, Codex, and OpenCode. Skills name no runtime's tools for these. |
 | The `rnfab` command (`rnfab/`) | Work that must be exact, or would load a large payload into context. A stdlib Python package, installed once per machine with `pipx` or `uv tool`, with one subcommand per job. |
 | Notifiers (`rnfab/backends/`) | Discord and Telegram senders for `rnfab notify`, behind the `Notifier` interface. |
-| Kaneo client (`rnfab/backends/kaneo.py`, `rnfab/backends/rest.py`) | Kaneo's REST API, for `rnfab kaneo` and `rnfab board`. Skills change Kaneo only through these commands. |
+| Kaneo and Outline clients (`rnfab/backends/kaneo.py`, `rnfab/backends/outline.py`, `rnfab/backends/rest.py`) | Kaneo's and Outline's REST APIs, for `rnfab kaneo`, `rnfab board`, and `rnfab doctor`. Skills change Kaneo only through these commands. |
 | Claude Code plugin (`.claude-plugin/`, `hooks/`, `mcp.json`) | The manifests, hooks, and MCP config for Claude Code. They stay at the repo root, because a plugin manifest can't name a skills folder outside its own. |
-| Hooks (`hooks/hooks.json`) | Claude Code only. `rnfab status` runs on SessionStart, and puts the in-progress and in-review tasks in the session's context. `rnfab stop-notify` runs on Stop and StopFailure, and notifies with the session's state. |
+| Hooks (`hooks/hooks.json`) | Claude Code only. `rnfab status` runs on SessionStart, and puts the in-progress and in-review tasks in the session's context, plus one line when doctor's file checks find problems. `rnfab stop-notify` runs on Stop and StopFailure, and notifies with the session's state. |
 | Adapters (`adapters/<runtime>/`) | What Codex and OpenCode need to run the skills: the MCP config snippet, and the steps that link `skills/` into the runtime's skills folder. |
 | MCP config (`mcp.json`) | Claude Code only. Declares the `kaneo` and `outline` MCP servers, each reached over HTTP, with URLs from the plugin's `userConfig`. The manifest names it, because a root `.mcp.json` would also load as the repo's own project MCP config. |
 
@@ -39,12 +39,13 @@ Tasks live in Kaneo. Specs and questions docs live in Outline. Each project's re
 | Module | What it does |
 |--------|--------------|
 | `rnfab/board.py` (`rnfab board`) | Prints one line per open Kaneo task, so a skill reads the board without loading every description |
+| `rnfab/doctor.py` (`rnfab doctor`) | Compares a repo with what a configured repo looks like, and prints its problems and warnings as JSON. Each check group is a module in `rnfab/doctor_checks/`, found by itself, so a group is one new file and takes a flag named for it. `rnfab/expected.py` holds the expected state |
 | `rnfab/kaneo.py` (`rnfab kaneo`) | Reads and changes one Kaneo task by its key, with the `.env` API key, and prints JSON. It replaces the Kaneo MCP tools in skills, because the MCP sign-in expires |
 | `rnfab/notify.py` (`rnfab notify`) | Sends an ASK, DONE, or STOP notification to Discord, with Telegram as the fallback |
 | `rnfab/preflight.py` (`rnfab preflight`) | Checks that a batch can run unattended, and prints every failure: the Kaneo, Outline, and `gh` sign-ins, the check commands, manual blockers, and the open agent pull request cap |
 | `rnfab/reference_check.py` (`rnfab reference-check`) | Fails, in CI, when a committed file cites a tracker item |
 | `rnfab/svg_theme.py` (`rnfab svg-theme`) | Makes an exported diagram SVG follow the viewer's light or dark mode |
-| `rnfab/status.py` (`rnfab status`) | Prints the in-progress and in-review tasks, for the SessionStart hook |
+| `rnfab/status.py` (`rnfab status`) | Prints the in-progress and in-review tasks, and a count of file problems when doctor's file checks find any, for the SessionStart hook |
 | `rnfab/stop_notify.py` (`rnfab stop-notify`) | Notifies with the state a turn ended in, for the Stop hooks |
 | `rnfab/transcript.py` | Reads a session transcript: its entries, usage-limit notes, and background subagents and shell commands still running. Shared by the hooks. |
 | `rnfab/validate.py` (`rnfab validate`) | Checks task drafts against the task format |

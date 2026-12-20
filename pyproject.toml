@@ -17,7 +17,7 @@ dev = ["pytest", "ruff"]
 rnfab = "rnfab.cli:main"
 
 [tool.setuptools]
-packages = ["rnfab", "rnfab.backends"]
+packages = ["rnfab", "rnfab.backends", "rnfab.doctor_checks"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

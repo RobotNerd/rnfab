@@ -10,6 +10,9 @@ class KaneoApi:
     def __init__(self, url, api_key):
         self.client = RestClient("Kaneo", f"{url.rstrip('/')}/api", api_key)
 
+    def get_project(self, project_id):
+        return self.client.request("get project", "GET", f"/project/{project_id}")
+
     def list_projects(self, workspace_id):
         return self.client.request("list projects", "GET", "/project", query={"workspaceId": workspace_id})
 
