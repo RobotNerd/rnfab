@@ -368,17 +368,27 @@ def test_warning_when_node_is_missing(machine):
 
 
 @pytest.mark.parametrize("runtime", ["codex", "opencode"])
-def test_problems_when_a_runtime_has_no_skills_link_and_no_servers(machine, runtime):
+def test_problems_for_each_server_when_a_runtime_has_a_skills_link_and_no_servers(machine, runtime):
     getattr(machine, f"install_{runtime}")(servers=())
+    machine.link_skills(runtime)
 
     result = machine.doctor("--machine")
 
     assert result.returncode == 1
-    details = " ".join(f"{p['check']} {p['detail']}" for p in report_of(result)["problems"])
-    assert f"{runtime}-skills" in details
-    assert "kaneo" in details
-    assert "outline" in details
-    assert len(report_of(result)["problems"]) == 3
+    problems = report_of(result)["problems"]
+    assert [problem["check"] for problem in problems] == [f"{runtime}-mcp", f"{runtime}-mcp"]
+    assert sorted(problem["detail"].split()[1] for problem in problems) == ["kaneo", "outline"]
+
+
+@pytest.mark.parametrize("runtime", ["codex", "opencode"])
+def test_nothing_about_a_runtime_that_has_nothing_at_its_skills_link(machine, runtime):
+    getattr(machine, f"install_{runtime}")(servers=())
+
+    result = machine.doctor("--machine")
+
+    assert result.returncode == 0, result.stderr
+    assert report_of(result) == {"ok": True, "problems": [], "warnings": []}
+    assert f"{runtime} mcp" not in machine.calls.read_text()
 
 
 @pytest.mark.parametrize("runtime", ["codex", "opencode"])

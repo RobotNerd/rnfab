@@ -1,8 +1,10 @@
 """The machine group: the tools and installs the skills need on this machine.
 
 Checks `gh`, the repo's check commands, Node, the rnfab command, and each agent runtime that is installed
-(Claude Code, Codex, OpenCode). A runtime that isn't installed adds nothing. It runs only read-only commands, each
-with a timeout and no input, and changes nothing.
+(Claude Code, Codex, OpenCode). A runtime that isn't installed adds nothing. Neither does Codex or OpenCode when
+nothing is at its rnfab skills link, because the developer doesn't use rnfab there. Anything at that path, even a
+broken link, is checked, along with the runtime's MCP servers. It runs only read-only commands, each with a timeout and
+no input, and changes nothing.
 """
 
 import json
@@ -65,8 +67,9 @@ def check(repo_root):
         ("codex", expected.CODEX_SKILLS_LINK, check_codex_servers),
         ("opencode", expected.OPENCODE_SKILLS_LINK, check_opencode_servers),
     ):
-        if shutil.which(runtime):
-            link = home / link_path
+        link = home / link_path
+        # lexists is true for a broken link, which still shows the developer meant to set rnfab up.
+        if shutil.which(runtime) and os.path.lexists(link):
             check_skills_link(runtime, link, home, findings)
             check_servers(config, findings)
             clone = clone or find_clone(link)
@@ -288,10 +291,8 @@ def check_skills_link(runtime, link, home, findings):
         detail = f"{link} is a link to a folder that's gone"
     elif link.is_dir():
         detail = f"{link} leads to a folder with no skills in it"
-    elif link.exists():
-        detail = f"{link} is a file, not a link to the skills folder"
     else:
-        detail = f"there's no skills link at {link}"
+        detail = f"{link} is a file, not a link to the skills folder"
     clone = home / expected.SKILLS_CLONE
     steps = [
         f"mkdir -p {shlex.quote(str(link.parent))}",
