@@ -35,8 +35,10 @@ def load_config(start=None):
     try:
         with path.open("rb") as config_file:
             config = tomllib.load(config_file)
-    except tomllib.TOMLDecodeError as error:
+    except (tomllib.TOMLDecodeError, UnicodeDecodeError) as error:
         raise ConfigError(f"{path} isn't valid TOML: {error}") from None
+    except OSError as error:
+        raise ConfigError(f"{path} can't be read: {error.strerror or error}") from None
 
     missing = [key for key in REQUIRED_KEYS if lookup(config, key) is None]
     if missing:

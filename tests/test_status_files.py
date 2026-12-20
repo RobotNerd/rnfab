@@ -191,3 +191,22 @@ def test_nothing_prints_in_a_repo_with_no_config(tmp_path):
     assert result.returncode == 0
     assert result.stdout == ""
     assert result.stderr == ""
+
+
+@pytest.mark.parametrize("content", [b"config_version = 1\n\xff\xfe", None], ids=["not-utf8", "unreadable"])
+def test_hook_exits_zero_and_counts_the_problem_when_the_config_cannot_be_read(tmp_path, kaneo, content):
+    repo = make_repo(tmp_path, kaneo)
+    config = repo / ".rnfab/config.toml"
+    if content:
+        config.write_bytes(content)
+    else:
+        if os.geteuid() == 0:
+            pytest.skip("root reads every file")
+        config.chmod(0)
+
+    result = run_hook(repo)
+
+    assert result.returncode == 0, result.stderr
+    assert "Traceback" not in result.stderr
+    assert "1 problem " in doctor_line(result)[0]
+    assert kaneo.requests == []
