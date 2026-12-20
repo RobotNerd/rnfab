@@ -402,3 +402,96 @@ def test_this_repo_has_no_findings():
 
     assert report["problems"] == []
     assert report["warnings"] == []
+
+
+def break_file(path, how):
+    if how == "not-utf8":
+        path.write_bytes(b"\xff\xfe not text")
+    elif os.geteuid() == 0:
+        pytest.skip("root reads every file")
+    else:
+        path.chmod(0)
+
+
+@pytest.mark.parametrize("how", ["not-utf8", "unreadable"])
+@pytest.mark.parametrize(
+    ("name", "check"), [(".gitignore", "gitignore"), ("CLAUDE.md", "claude-md")], ids=["gitignore", "claude-md"]
+)
+def test_one_problem_and_the_other_files_still_checked_when_a_file_cannot_be_read(repo, how, name, check):
+    break_file(repo / name, how)
+    (repo / "AGENTS.md").unlink()
+
+    result = doctor(repo)
+
+    assert result.returncode == 1
+    assert "Traceback" not in result.stderr
+    problems = json.loads(result.stdout)["problems"]
+    assert sorted(problem["check"] for problem in problems) == sorted([check, "agents-md"])
+    unreadable = next(problem for problem in problems if problem["check"] == check)
+    assert name in unreadable["detail"]
+    assert unreadable["fix"]
+
+
+def replace_kaneo_section(repo, text):
+    path = repo / ".rnfab/config.toml"
+    config = path.read_text()
+    start = config.index("[kaneo]")
+    end = config.index("[notify]")
+    config = config[:start] + config[end:]
+    path.write_text(config.replace("config_version = 1\n", f"config_version = 1\n{text}", 1))
+
+
+def test_one_problem_when_a_section_is_not_a_table(repo):
+    replace_kaneo_section(repo, 'kaneo = "oops"\n')
+
+    finding = only_finding(doctor(repo), "problems")
+
+    assert finding["check"] == "config-shape"
+    assert "kaneo" in finding["detail"]
+
+
+@pytest.mark.parametrize("value", ["5", "[1]", "true"])
+def test_problem_when_a_required_setting_is_not_text(repo, value):
+    edit_config(repo, 'branch_prefix = "ex-"', f"branch_prefix = {value}")
+
+    finding = only_finding(doctor(repo), "problems")
+
+    assert finding["check"] == "config-shape"
+    assert "branch_prefix" in finding["detail"]
+
+
+@pytest.mark.parametrize(
+    "notify",
+    ['notify = "oops"\n', "[notify]\nchannels = 5\n", "[notify]\nchannels = [1]\n"],
+    ids=["text", "no-list", "no-tables"],
+)
+def test_one_problem_when_the_notify_settings_are_malformed(repo, notify):
+    edit_config(repo, '[notify]\nenabled = true\n\n[[notify.channels]]\nrole = "primary"\ntype = "discord"\n', "")
+    path = repo / ".rnfab/config.toml"
+    config = path.read_text()
+    path.write_text(notify + config if notify.startswith("notify") else config + "\n" + notify)
+
+    finding = only_finding(doctor(repo), "problems")
+
+    assert finding["check"] == "config-shape"
+    assert "notify" in finding["detail"]
+
+
+def test_one_group_crashing_is_one_problem_and_the_others_still_run(repo, monkeypatch, capsys):
+    def crash(repo_root):
+        raise RuntimeError("secret-text-in-the-message")
+
+    monkeypatch.setattr(files, "check", crash)
+    (repo / ".env").write_text("")
+    monkeypatch.delenv("OUTLINE_API_KEY", raising=False)
+
+    code = doctor_command.main(["--files", "--outline"], start=repo)
+
+    captured = capsys.readouterr()
+    assert code == 1
+    problems = json.loads(captured.out)["problems"]
+    crashed = [problem for problem in problems if problem["check"] == "files-crashed"]
+    assert len(crashed) == 1
+    assert "RuntimeError" in crashed[0]["detail"]
+    assert "secret-text-in-the-message" not in captured.out + captured.err
+    assert any(problem["check"].startswith("outline") for problem in problems)

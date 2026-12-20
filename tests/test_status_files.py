@@ -210,3 +210,14 @@ def test_hook_exits_zero_and_counts_the_problem_when_the_config_cannot_be_read(t
     assert "Traceback" not in result.stderr
     assert "1 problem " in doctor_line(result)[0]
     assert kaneo.requests == []
+
+
+def test_hook_counts_the_problem_when_the_gitignore_cannot_be_read(tmp_path, kaneo):
+    repo = make_repo(tmp_path, kaneo)
+    (repo / ".gitignore").write_bytes(b"\xff\xfe")
+
+    result = run_hook(repo)
+
+    assert result.returncode == 0, result.stderr
+    assert "EX-1" in result.stdout
+    assert "1 problem " in doctor_line(result)[0]

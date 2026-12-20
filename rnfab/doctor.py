@@ -14,6 +14,7 @@ import sys
 from rnfab import doctor_checks
 from rnfab.config import ConfigError, find_repo_root
 from rnfab.doctor_checks import Findings
+from rnfab.redact import Redactor
 
 
 def main(argv=None, start=None):
@@ -27,13 +28,28 @@ def main(argv=None, start=None):
     selected = [group for group in groups if getattr(arguments, group.NAME) or not any_selected(arguments, groups)]
     findings = Findings()
     for group in selected:
-        findings.extend(group.check(repo_root))
-    report = {"ok": not findings.problems, "problems": findings.problems, "warnings": findings.warnings}
+        try:
+            findings.extend(group.check(repo_root))
+        except Exception as error:  # noqa: BLE001 - one group's bug must not stop the others or lose the report
+            # The message is left out, because it might hold a secret.
+            findings.problem(
+                f"{group.NAME}-crashed",
+                f"the {group.NAME} checks stopped on an unexpected {type(error).__name__}",
+                f"This is a bug in rnfab. Run `rnfab doctor --{group.NAME}` to see if it repeats, and report it.",
+            )
+    redact = Redactor.for_repo(repo_root)
+    problems, warnings = redact_all(findings.problems, redact), redact_all(findings.warnings, redact)
+    report = {"ok": not problems, "problems": problems, "warnings": warnings}
     print(json.dumps(report, indent=2))
-    for kind, items in (("error", findings.problems), ("warning", findings.warnings)):
+    for kind, items in (("error", problems), ("warning", warnings)):
         for item in items:
             print(f"{kind}: {item['check']}: {item['detail']} {item['fix']}", file=sys.stderr)
     return 0 if report["ok"] else 1
+
+
+def redact_all(items, redact):
+    """Hide secrets in every finding, since a service's answer can end up in a detail or a fix."""
+    return [{field: redact(text) for field, text in item.items()} for item in items]
 
 
 def find_groups():

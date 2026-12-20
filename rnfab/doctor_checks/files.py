@@ -54,9 +54,10 @@ def check_config(repo_root, findings):
         findings.problem("config", f"{name} isn't valid TOML: {error}", "Fix the file.")
         return
     except OSError as error:
-        findings.problem("config", f"{name} can't be read: {error.strerror or error}", "Fix the file's permissions.")
+        findings.problem("config", f"{name} can't be read: {reason(error)}", "Fix the file's permissions.")
         return
-    check_required_keys(config, findings)
+    malformed = check_shapes(config, findings)
+    check_required_keys(config, findings, malformed)
     check_settings(config, findings)
 
 
@@ -76,10 +77,40 @@ def move_command(repo_root):
     return " && ".join(steps)
 
 
-def check_required_keys(config, findings):
+def check_shapes(config, findings):
+    """List each section that isn't a table, and channels that aren't a list of tables. Return the sections."""
+    malformed = set()
+    for section, known in expected.KNOWN_SETTINGS.items():
+        if isinstance(known, dict) and section in config and not isinstance(config[section], dict):
+            malformed.add(section)
+            findings.problem(
+                "config-shape",
+                f"{section} in {CONFIG_PATH} must be a table, and it is {type(config[section]).__name__}",
+                f"Make `{section}` a `[{section}]` table.",
+            )
+    channels = lookup(config, "notify.channels")
+    if channels is not None and not (isinstance(channels, list) and all(isinstance(item, dict) for item in channels)):
+        malformed.add("notify")
+        findings.problem(
+            "config-shape",
+            f"notify.channels in {CONFIG_PATH} must be a list of tables",
+            "Write each channel as a `[[notify.channels]]` table.",
+        )
+    return malformed
+
+
+def check_required_keys(config, findings, malformed=()):
     for key in expected.REQUIRED_KEYS:
+        if key.split(".")[0] in malformed:
+            continue
         value = lookup(config, key)
-        if value is None:
+        if value is not None and key != "config_version" and not isinstance(value, str):
+            findings.problem(
+                "config-shape",
+                f"{key} in {CONFIG_PATH} must be text, and it is {type(value).__name__}",
+                f"Set `{key}` to a quoted string.",
+            )
+        elif value is None:
             findings.problem("config-keys", f"{key} is missing from {CONFIG_PATH}", f"Add `{key}`; `rnfab setup` can.")
         elif value == "" and key not in expected.EMPTY_ALLOWED_KEYS:
             findings.problem("config-keys", f"{key} is empty in {CONFIG_PATH}", f"Set `{key}` to its value.")
@@ -120,7 +151,13 @@ def find_unexpected_settings(table, known, prefix=""):
 
 def check_ignore_lines(repo_root, findings):
     path = repo_root / ".gitignore"
-    present = {line.strip() for line in path.read_text(encoding="utf-8").splitlines()} if path.is_file() else set()
+    try:
+        present = {line.strip() for line in path.read_text(encoding="utf-8").splitlines()} if path.is_file() else set()
+    except (OSError, UnicodeDecodeError) as error:
+        findings.problem(
+            "gitignore", f".gitignore can't be read: {reason(error)}", "Fix the file's encoding or access."
+        )
+        return
     for line in expected.IGNORE_LINES:
         if line not in present:
             findings.problem("gitignore", f"`{line}` is not in .gitignore", f"Add the line `{line}` to .gitignore.")
@@ -160,6 +197,10 @@ def check_env_not_tracked(repo_root, findings):
         )
 
 
+def reason(error):
+    return getattr(error, "strerror", None) or type(error).__name__
+
+
 def check_agents_files(repo_root, findings):
     if not (repo_root / expected.AGENTS_FILE).is_file():
         findings.problem(
@@ -168,7 +209,15 @@ def check_agents_files(repo_root, findings):
             f"Create {expected.AGENTS_FILE} with the project's rules and checks.",
         )
     claude_path = repo_root / expected.CLAUDE_FILE
-    lines = claude_path.read_text(encoding="utf-8").splitlines() if claude_path.is_file() else []
+    try:
+        lines = claude_path.read_text(encoding="utf-8").splitlines() if claude_path.is_file() else []
+    except (OSError, UnicodeDecodeError) as error:
+        findings.problem(
+            "claude-md",
+            f"{expected.CLAUDE_FILE} can't be read: {reason(error)}",
+            "Fix the file's encoding or access.",
+        )
+        return
     if expected.CLAUDE_IMPORT_LINE not in (line.strip() for line in lines):
         detail = f"{expected.CLAUDE_FILE} " + ("doesn't import AGENTS.md" if lines else "is missing")
         findings.problem(
