@@ -18,6 +18,7 @@ from rnfab.backends.interfaces import NotifierError
 from rnfab.backends.telegram import DEFAULT_API_URL, TelegramNotifier
 from rnfab.config import ConfigError, find_repo_root, load_config
 from rnfab.env import EnvError, find_env_path, load_env, require_secret
+from rnfab.redact import Redactor
 
 KINDS = ("ASK", "DONE", "STOP")
 # The Stop hook skips its own message while this exists.
@@ -33,8 +34,9 @@ class NotifyError(Exception):
 
 def main(argv=None):
     arguments = parse_arguments(argv)
+    redact = redactor()
     if arguments.test:
-        return run_test(arguments)
+        return run_test(arguments, redact=redact)
     problem = missing_for_kind(arguments)
     if problem:
         print(f"error: {problem}", file=sys.stderr)
@@ -46,9 +48,17 @@ def main(argv=None):
     except Exception as error:  # noqa: BLE001 - anything unexpected is still only a warning, so the skill carries on
         result = {"sent_to": None, "warning": f"notification not sent: unexpected {type(error).__name__}"}
     if "warning" in result:
-        print(f"warning: {result['warning']}", file=sys.stderr)
-    print(json.dumps(result))
+        print(redact(f"warning: {result['warning']}"), file=sys.stderr)
+    print(redact(json.dumps(result)))
     return 0
+
+
+def redactor(start=None):
+    """Return the redaction for the repo's secrets. A service's error might echo a webhook URL or a bot token."""
+    try:
+        return Redactor.for_repo(find_repo_root(start))
+    except ConfigError:
+        return Redactor()
 
 
 def parse_arguments(argv):
@@ -82,7 +92,7 @@ def missing_for_kind(arguments):
 def notify(arguments, start=None):
     repo_root = find_repo_root(start)
     config = load_config(repo_root)
-    settings = config.get("notify", {})
+    settings = notify_settings(config)
     if not settings.get("enabled", False):
         return {"sent_to": None, "reason": "notifications are off"}
 
@@ -120,23 +130,24 @@ def message(arguments, repo_root, emoji=DEFAULT_EMOJI):
     return "\n".join(lines)
 
 
-def run_test(arguments, start=None):
+def run_test(arguments, start=None, redact=None):
     """Send one test message to every channel, so the failover is proven too. Exit 1 when any fails."""
+    redact = redact or redactor(start)
     try:
         repo_root = find_repo_root(start)
-        settings = load_config(repo_root).get("notify", {})
+        settings = notify_settings(load_config(repo_root))
         if not settings.get("enabled", False):
             print(json.dumps({"results": [], "reason": "notifications are off"}))
             return 0
         text = test_message(arguments, repo_root, settings.get("emoji", DEFAULT_EMOJI))
         results = [send_test(channel, text, repo_root) for channel in channels_in_order(settings)]
     except (ConfigError, EnvError, NotifyError) as error:
-        print(f"error: test notification not sent: {error}", file=sys.stderr)
+        print(redact(f"error: test notification not sent: {error}"), file=sys.stderr)
         return 1
-    print(json.dumps({"results": results}))
+    print(redact(json.dumps({"results": results})))
     failed = [result for result in results if result["status"] == "failed"]
     for result in failed:
-        print(f"error: {result['channel']} failed: {result['reason']}", file=sys.stderr)
+        print(redact(f"error: {result['channel']} failed: {result['reason']}"), file=sys.stderr)
     if not results:
         print("error: no channels in notify.channels", file=sys.stderr)
     return 1 if failed or not results else 0
@@ -160,8 +171,17 @@ def test_message(arguments, repo_root, emoji=DEFAULT_EMOJI):
     return f"{lead}{project} · notify · TEST: this is a test message, no action needed"
 
 
+def notify_settings(config):
+    settings = config.get("notify", {})
+    if not isinstance(settings, dict):
+        raise NotifyError("notify in .rnfab/config.toml must be a table")
+    return settings
+
+
 def channels_in_order(settings):
     channels = settings.get("channels", [])
+    if not isinstance(channels, list) or not all(isinstance(channel, dict) for channel in channels):
+        raise NotifyError("notify.channels in .rnfab/config.toml must be a list of tables")
     for channel in channels:
         if channel.get("role") not in ROLES:
             raise NotifyError(f"notify.channels role {channel.get('role')!r} must be one of: {', '.join(ROLES)}")

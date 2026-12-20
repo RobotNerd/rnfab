@@ -4,6 +4,7 @@ import json
 import subprocess
 import sys
 
+import pytest
 from notify_fakes import FAKE_TOKEN, MARKER, fake_environment, make_repo
 
 NOTIFY_TEST = [sys.executable, "-m", "rnfab", "notify", "--test"]
@@ -149,3 +150,83 @@ def test_failover_gets_a_normal_notification_without_the_url_leaking_when_the_we
     assert "leaky-secret-xyz" not in result.stdout + result.stderr
     assert len(telegram.requests) == 1
     assert json.loads(result.stdout)["sent_to"] == "telegram"
+
+
+WEBHOOK_TOKEN = "webhook-token-abcdef123456"
+
+
+def webhook_environment(discord):
+    return {
+        **fake_environment(discord),
+        "DISCORD_WEBHOOK_URL": f"{discord.url}/api/webhooks/123456789012/{WEBHOOK_TOKEN}",
+    }
+
+
+def assert_no_secret(result, *secrets):
+    assert "Traceback" not in result.stderr
+    for secret in secrets:
+        assert secret not in result.stdout
+        assert secret not in result.stderr
+
+
+@pytest.mark.parametrize("echo", ["url", "token"])
+def test_webhook_secret_is_hidden_on_both_streams_when_discord_echoes_it_in_an_error(tmp_path, servers, echo):
+    discord, telegram = servers([(400, {"message": "x"})]), servers([(200, {"ok": True})])
+    environment = webhook_environment(discord)
+    echoed = environment["DISCORD_WEBHOOK_URL"] if echo == "url" else WEBHOOK_TOKEN
+    discord.responses[:] = [(400, {"message": f"Invalid webhook {echoed}"})]
+    repo = make_repo(tmp_path, telegram.url)
+
+    test_run = run_with_environment(repo, environment, "--test")
+    normal_run = run_with_environment(repo, environment, "--skill", "work", "--kind", "STOP", "--text", "stopped")
+
+    assert test_run.returncode == 1
+    assert normal_run.returncode == 0
+    assert json.loads(normal_run.stdout)["sent_to"] == "telegram"
+    for result in (test_run, normal_run):
+        assert_no_secret(result, WEBHOOK_TOKEN, environment["DISCORD_WEBHOOK_URL"])
+        assert "***" in result.stdout + result.stderr
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [(200, {"ok": False, "description": f"Unauthorized: bad token {FAKE_TOKEN}"}), (401, {"description": FAKE_TOKEN})],
+    ids=["ok-false", "http-error"],
+)
+def test_bot_token_is_hidden_on_both_streams_when_telegram_echoes_it(tmp_path, servers, answer):
+    discord, telegram = servers([(204, None)]), servers([answer])
+    repo = make_repo(tmp_path, telegram.url)
+    environment = fake_environment(discord)
+    broken = {**environment, "DISCORD_WEBHOOK_URL": "bad"}
+
+    test_run = run_with_environment(repo, environment, "--test")
+    normal_run = run_with_environment(repo, broken, "--skill", "work", "--kind", "STOP", "--text", "stopped")
+
+    assert test_run.returncode == 1
+    assert_no_secret(test_run, FAKE_TOKEN)
+    assert "telegram" in test_run.stderr
+    assert_no_secret(normal_run, FAKE_TOKEN)
+    assert "warning" in normal_run.stderr
+
+
+@pytest.mark.parametrize(
+    "notify",
+    ['notify = "oops"\n', "[notify]\nenabled = true\nchannels = 5\n", "[notify]\nenabled = true\nchannels = [1]\n"],
+    ids=["text", "no-list", "no-tables"],
+)
+def test_error_without_a_traceback_when_the_notify_settings_are_malformed(tmp_path, servers, notify):
+    discord = servers([(204, None)])
+    repo = make_repo(tmp_path, "http://127.0.0.1:1")
+    (repo / ".rnfab/config.toml").write_text("config_version = 1\n" + notify)
+
+    test_run = run_with_environment(repo, fake_environment(discord), "--test")
+    normal_run = run_with_environment(
+        repo, fake_environment(discord), "--skill", "work", "--kind", "STOP", "--text", "stopped"
+    )
+
+    assert test_run.returncode == 1
+    assert "notify" in test_run.stderr
+    assert normal_run.returncode == 0
+    assert "notify" in normal_run.stderr
+    assert_no_secret(test_run)
+    assert_no_secret(normal_run)
