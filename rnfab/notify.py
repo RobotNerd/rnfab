@@ -3,6 +3,8 @@
 A failed notification never blocks a skill: every failure is a warning on stderr,
 and the exit code is 0. A call missing what its kind needs exits 1 and sends nothing.
 Prints the result as JSON on stdout.
+
+`--test` sends one test message to every configured channel instead, and exits 1 when any fails.
 """
 
 import argparse
@@ -22,6 +24,7 @@ KINDS = ("ASK", "DONE", "STOP")
 MARKER_PATH = ".rnfab/local/notify-sent"
 DEFAULT_EMOJI = "⚙️"
 ROLES = ("primary", "failover")
+TEST_KIND = "TEST"
 
 
 class NotifyError(Exception):
@@ -30,6 +33,8 @@ class NotifyError(Exception):
 
 def main(argv=None):
     arguments = parse_arguments(argv)
+    if arguments.test:
+        return run_test(arguments)
     problem = missing_for_kind(arguments)
     if problem:
         print(f"error: {problem}", file=sys.stderr)
@@ -49,15 +54,21 @@ def main(argv=None):
 def parse_arguments(argv):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--guide-link", help="the PR guide URL, required for DONE")
-    parser.add_argument("--kind", choices=KINDS, required=True)
+    parser.add_argument("--kind", choices=KINDS)
     parser.add_argument("--link", help="a URL, shown as link text")
     parser.add_argument("--link-text", help='defaults to "Open <task>", or "Open" with no task')
     parser.add_argument("--project", help="defaults to the repo's directory name")
     parser.add_argument("--reply", help='the accepted answers, such as "a, b, or c", required for ASK')
-    parser.add_argument("--skill", required=True)
+    parser.add_argument("--skill")
     parser.add_argument("--task", help="the task key, such as KEY-12")
-    parser.add_argument("--text", required=True, help="what's needed, in a few words")
-    return parser.parse_args(argv)
+    parser.add_argument("--test", action="store_true", help="send one test message to every configured channel")
+    parser.add_argument("--text", help="what's needed, in a few words")
+    arguments = parser.parse_args(argv)
+    if not arguments.test:
+        absent = [f"--{name}" for name in ("kind", "skill", "text") if getattr(arguments, name) is None]
+        if absent:
+            parser.error(f"the following arguments are required: {', '.join(absent)}")
+    return arguments
 
 
 def missing_for_kind(arguments):
@@ -107,6 +118,43 @@ def message(arguments, repo_root, emoji=DEFAULT_EMOJI):
     if arguments.reply:
         lines.append(f"Reply: {arguments.reply}")
     return "\n".join(lines)
+
+
+def run_test(arguments, start=None):
+    """Send one test message to every channel, so the failover is proven too. Exit 1 when any fails."""
+    try:
+        repo_root = find_repo_root(start)
+        settings = load_config(repo_root).get("notify", {})
+        if not settings.get("enabled", False):
+            print(json.dumps({"results": [], "reason": "notifications are off"}))
+            return 0
+        text = test_message(arguments, repo_root, settings.get("emoji", DEFAULT_EMOJI))
+        results = [send_test(channel, text, repo_root) for channel in channels_in_order(settings)]
+    except (ConfigError, EnvError, NotifyError) as error:
+        print(f"error: test notification not sent: {error}", file=sys.stderr)
+        return 1
+    print(json.dumps({"results": results}))
+    failed = [result for result in results if result["status"] == "failed"]
+    for result in failed:
+        print(f"error: {result['channel']} failed: {result['reason']}", file=sys.stderr)
+    if not results:
+        print("error: no channels in notify.channels", file=sys.stderr)
+    return 1 if failed or not results else 0
+
+
+def send_test(channel, text, repo_root):
+    name = channel.get("type", "unknown")
+    try:
+        build_notifier(channel, repo_root).send(TEST_KIND, text)
+    except (EnvError, NotifierError, NotifyError) as error:
+        return {"channel": name, "reason": str(error), "status": "failed"}
+    return {"channel": name, "status": "sent"}
+
+
+def test_message(arguments, repo_root, emoji=DEFAULT_EMOJI):
+    lead = f"{emoji} " if emoji else ""
+    project = arguments.project or repo_root.name
+    return f"{lead}{project} · notify · TEST: this is a test message, no action needed"
 
 
 def channels_in_order(settings):
