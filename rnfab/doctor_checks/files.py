@@ -13,6 +13,10 @@ from rnfab.doctor_checks import Findings
 
 NAME = "files"
 SUMMARY = "check the repo's config, .gitignore, AGENTS.md, and CLAUDE.md, with no network"
+# `git ls-files` reads the local index and answers in milliseconds. The session start hook has 30 seconds in all.
+GIT_TIMEOUT_SECONDS = 5
+# What a config folder holds besides the config: the scratch state the skills keep, which is git-ignored.
+SCRATCH_FOLDER = "local"
 
 
 def check(repo_root):
@@ -41,17 +45,35 @@ def check_config(repo_root, findings):
         findings.problem(
             "config-location",
             f"the config is still at {LEGACY_CONFIG_PATH}",
-            f"Move it: `git mv {LEGACY_CONFIG_PATH} {CONFIG_PATH}`.",
+            f"Run `{move_command(repo_root)}`, then commit the move.",
         )
+    name = path.relative_to(repo_root).as_posix()
     try:
         config = tomllib.loads(path.read_text(encoding="utf-8"))
     except (tomllib.TOMLDecodeError, UnicodeDecodeError) as error:
-        findings.problem(
-            "config", f"{path.relative_to(repo_root).as_posix()} isn't valid TOML: {error}", "Fix the file."
-        )
+        findings.problem("config", f"{name} isn't valid TOML: {error}", "Fix the file.")
+        return
+    except OSError as error:
+        findings.problem("config", f"{name} can't be read: {error.strerror or error}", "Fix the file's permissions.")
         return
     check_required_keys(config, findings)
     check_settings(config, findings)
+
+
+def move_command(repo_root):
+    """Return a shell command that moves the old config folder's contents to the new one, whatever git tracks.
+
+    `git mv` of the folder fails for an untracked config, and nests the folder when the new one exists.
+    """
+    old, new = Path(LEGACY_CONFIG_PATH).parent.as_posix(), Path(CONFIG_PATH).parent.as_posix()
+    steps = [f"mkdir -p {new}", f"mv {LEGACY_CONFIG_PATH} {CONFIG_PATH}"]
+    left = {entry.name for entry in (repo_root / old).iterdir()} - {Path(LEGACY_CONFIG_PATH).name}
+    if SCRATCH_FOLDER in left and not (repo_root / new / SCRATCH_FOLDER).exists():
+        steps.append(f"mv {old}/{SCRATCH_FOLDER} {new}/{SCRATCH_FOLDER}")
+        left.remove(SCRATCH_FOLDER)
+    if not left:
+        steps.append(f"rmdir {old}")
+    return " && ".join(steps)
 
 
 def check_required_keys(config, findings):
@@ -105,14 +127,30 @@ def check_ignore_lines(repo_root, findings):
 
 
 def check_env_not_tracked(repo_root, findings):
-    result = subprocess.run(
-        ["git", "ls-files", "--", ".env"], capture_output=True, check=False, cwd=repo_root, text=True
-    )
+    fix = "Run `git ls-files .env` and fix what it reports."
+    try:
+        result = subprocess.run(
+            ["git", "ls-files", "--", ".env"],
+            capture_output=True,
+            check=False,
+            cwd=repo_root,
+            stdin=subprocess.DEVNULL,
+            text=True,
+            timeout=GIT_TIMEOUT_SECONDS,
+        )
+    except subprocess.TimeoutExpired:
+        findings.warning(
+            "env-tracked", f"git didn't say whether .env is tracked within {GIT_TIMEOUT_SECONDS} seconds", fix
+        )
+        return
+    except OSError as error:
+        findings.warning("env-tracked", f"git couldn't run to say whether .env is tracked: {error}", fix)
+        return
     if result.returncode != 0:
         findings.warning(
             "env-tracked",
             f"git couldn't say whether .env is tracked: {result.stderr.strip()}",
-            "Run `git ls-files .env` and fix what it reports.",
+            fix,
         )
     elif result.stdout.strip():
         findings.problem(

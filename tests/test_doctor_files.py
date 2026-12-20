@@ -11,6 +11,9 @@ from pathlib import Path
 
 import pytest
 
+from rnfab import doctor as doctor_command
+from rnfab.doctor_checks import files
+
 CONFIG = """\
 config_version = 1
 branch_prefix = "ex-"
@@ -177,6 +180,87 @@ def test_problem_names_the_move_when_the_config_is_still_in_the_old_folder(repo)
 
     assert ".sdlc/config.toml" in finding["detail"]
     assert ".rnfab/config.toml" in finding["fix"]
+
+
+def run_fix(repo, finding):
+    """Run the command the finding's fix tells the developer to run."""
+    command = finding["fix"].split("`")[1]
+    subprocess.run(["sh", "-c", command], capture_output=True, check=True, cwd=repo, text=True)
+
+
+def move_config_to_old_folder(repo, tracked=True):
+    (repo / ".rnfab").rename(repo / ".sdlc")
+    git(repo, "add", "-A")
+    if not tracked:
+        git(repo, "rm", "--cached", "--quiet", ".sdlc/config.toml")
+
+
+@pytest.mark.parametrize(
+    ("tracked", "new_folder_exists"),
+    [(True, False), (False, False), (True, True), (False, True)],
+    ids=["tracked", "untracked", "tracked-new-folder-exists", "untracked-new-folder-exists"],
+)
+def test_the_fix_for_a_config_in_the_old_folder_moves_it_and_the_scratch_files(repo, tracked, new_folder_exists):
+    move_config_to_old_folder(repo, tracked)
+    (repo / ".gitignore").write_text(".env\n.sdlc/local/\n")
+    (repo / ".sdlc/local").mkdir()
+    (repo / ".sdlc/local/scratch.txt").write_text("ignored scratch")
+    if new_folder_exists:
+        (repo / ".rnfab").mkdir()
+    finding = next(p for p in json.loads(doctor(repo).stdout)["problems"] if p["check"] == "config-location")
+
+    run_fix(repo, finding)
+
+    assert (repo / ".rnfab/config.toml").is_file()
+    assert (repo / ".rnfab/local/scratch.txt").read_text() == "ignored scratch"
+    assert not (repo / ".sdlc").exists()
+    assert not [p for p in json.loads(doctor(repo).stdout)["problems"] if p["check"] == "config-location"]
+
+
+def fake_git(tmp_path, monkeypatch, body):
+    bin_folder = tmp_path / "fake-bin"
+    bin_folder.mkdir()
+    (bin_folder / "git").write_text(f"#!/bin/sh\n{body}\n")
+    (bin_folder / "git").chmod(0o755)
+    monkeypatch.setenv("PATH", str(bin_folder))
+
+
+def doctor_files_report(repo, capsys):
+    code = doctor_command.main(["--files"], start=repo)
+    return code, json.loads(capsys.readouterr().out)
+
+
+@pytest.mark.parametrize("body", ["exec sleep 60", None], ids=["stalled", "missing"])
+def test_warning_alone_when_git_cannot_say_whether_env_is_tracked(repo, tmp_path, monkeypatch, capsys, body):
+    if body:
+        fake_git(tmp_path, monkeypatch, body)
+    else:
+        monkeypatch.setenv("PATH", str(tmp_path))
+    # Real git answers in milliseconds. The patched wait keeps the stalled case from taking real time.
+    monkeypatch.setattr(files, "GIT_TIMEOUT_SECONDS", 0.5)
+
+    code, report = doctor_files_report(repo, capsys)
+
+    assert code == 0
+    assert report["problems"] == []
+    assert [warning["check"] for warning in report["warnings"]] == ["env-tracked"]
+    assert all(report["warnings"][0][field] for field in ("detail", "fix"))
+
+
+@pytest.mark.parametrize("config", [b"config_version = 1\n\xff\xfe", None], ids=["not-utf8", "unreadable"])
+def test_problem_when_the_config_cannot_be_read(repo, config):
+    path = repo / ".rnfab/config.toml"
+    if config:
+        path.write_bytes(config)
+    else:
+        if os.geteuid() == 0:
+            pytest.skip("root reads every file")
+        path.chmod(0)
+
+    result = doctor(repo)
+
+    finding = only_finding(result, "problems")
+    assert ".rnfab/config.toml" in finding["detail"]
 
 
 @pytest.mark.parametrize(
