@@ -13,6 +13,7 @@ import shutil
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
+from time import sleep
 
 from rnfab import expected
 from rnfab.config import ConfigError, load_config, lookup
@@ -26,7 +27,19 @@ SUMMARY = "check the tools, installs, and runtime setup on this machine; it uses
 COMMAND_TIMEOUT_SECONDS = 30
 # A commit id is long, and twelve characters are enough to tell two apart.
 SHORT_COMMIT_LENGTH = 12
-OPTION_NOT_SET = re.compile(r"^\W*(\w+) — .*\(required, not set\)", re.MULTILINE)
+# When no remote says otherwise, gh is asked about GitHub.
+DEFAULT_GIT_HOST = "github.com"
+SSH_URL = re.compile(r"^[\w.+-]+://(?:[^@/]+@)?([^/:]+)")
+# The short form `user@host:path`.
+SCP_URL = re.compile(r"^(?:[^@/\s]+@)?([^/:\s]+):(?!//)")
+# The background server of OpenCode answers "none" while it is still loading, so a listing is asked for again.
+OPENCODE_LIST_ATTEMPTS = 5
+OPENCODE_LIST_WAIT_SECONDS = 3
+OPENCODE_NO_SERVERS = "no mcp servers configured"
+# A listing line is a status mark, the server's name, then its status.
+OPENCODE_SERVER_LINE = re.compile(r"^\s*[^\w\s]+\s+([\w.-]+)(?:\s|$)", re.MULTILINE)
+ANSI_ESCAPE = re.compile(r"\x1b\[[0-9;]*m")
+SKILL_FILE = "SKILL.md"
 PLUGIN_UPDATE_FIX = (
     f"`claude plugin marketplace update rnfab`, then `claude plugin update {expected.PLUGIN_ID} --scope user`"
 )
@@ -43,7 +56,7 @@ def check(repo_root):
     findings = Findings()
     home = Path.home()
     config = read_config(repo_root)
-    check_gh(findings)
+    check_gh(repo_root, config, findings)
     check_check_commands(repo_root, config, findings)
     check_node(findings)
     plugin_commit = check_claude(config, findings) if shutil.which("claude") else None
@@ -92,7 +105,7 @@ def command_failure(result):
     return (result.stderr.strip() or result.stdout.strip() or f"exited {result.returncode}").splitlines()[0]
 
 
-def check_gh(findings):
+def check_gh(repo_root, config, findings):
     if not shutil.which("gh"):
         findings.problem(
             "gh",
@@ -100,13 +113,57 @@ def check_gh(findings):
             "Install the GitHub CLI (`brew install gh` on macOS, or https://cli.github.com), then run `gh auth login`.",
         )
         return
-    result = run(["gh", "auth", "status"])
-    if result is None:
+    host = find_remote_host(repo_root, config)
+    # Plain `gh auth status` exits 1 when any account on any host has a problem, so the JSON form is read instead.
+    result = run(["gh", "auth", "status", "--active", "--hostname", host, "--json", "hosts"])
+    hosts = read_gh_hosts(result)
+    if hosts is None:
         findings.warning(
-            "gh", f"`gh auth status` {command_failure(result)}", "Run `gh auth status` and fix what it reports."
+            "gh",
+            f"`gh auth status` couldn't say whether gh is signed in to {host}: {gh_failure(result)}",
+            f"Run `gh auth status --hostname {host}` and fix what it reports.",
         )
-    elif result.returncode != 0:
-        findings.problem("gh", f"gh isn't signed in: {command_failure(result)}", "Run `gh auth login`.")
+        return
+    active = next((account for account in hosts.get(host) or [] if account.get("active")), None)
+    login_fix = f"Run `gh auth login --hostname {host}`."
+    if active is None:
+        findings.problem("gh", f"gh isn't signed in to {host}, the host of this repo's remote", login_fix)
+    elif active.get("state") == "timeout":
+        findings.warning(
+            "gh",
+            f"gh couldn't reach {host} to check its login",
+            f"Check the network, then run `gh auth status --hostname {host}`.",
+        )
+    elif active.get("state") != "success":
+        findings.problem("gh", f"gh's login to {host} was refused, so it needs a new one", login_fix)
+
+
+def gh_failure(result):
+    """Say why gh gave no answer. Only stderr is quoted, because stdout can hold a token."""
+    if result is None:
+        return f"it didn't finish in {COMMAND_TIMEOUT_SECONDS} seconds"
+    if result.returncode == 0:
+        return "it printed no JSON listing"
+    return (result.stderr.strip().splitlines() or [f"exited {result.returncode}"])[0]
+
+
+def read_gh_hosts(result):
+    """Return gh's {host: accounts} from `--json hosts`, or None when it didn't answer with that."""
+    if result is None or result.returncode != 0:
+        return None
+    try:
+        hosts = json.loads(result.stdout)["hosts"]
+    except (KeyError, TypeError, ValueError):
+        return None
+    return hosts if isinstance(hosts, dict) else None
+
+
+def find_remote_host(repo_root, config):
+    """Return the host of the repo's remote, which is the host gh has to be signed in to."""
+    result = run(["git", "-C", str(repo_root), "remote", "get-url", config.get("remote") or "origin"])
+    url = result.stdout.strip() if result and result.returncode == 0 else ""
+    match = SSH_URL.match(url) or SCP_URL.match(url)
+    return match.group(1) if match else DEFAULT_GIT_HOST
 
 
 def check_check_commands(repo_root, config, findings):
@@ -116,6 +173,13 @@ def check_check_commands(repo_root, config, findings):
                 "check-command",
                 f"{name} {command!r} can't be split into a program and arguments",
                 f"Fix `{name}` in .rnfab/config.toml.",
+            )
+        elif "/" in program:
+            findings.problem(
+                "check-command",
+                f"{name} {command!r}: {program} doesn't exist in the repo",
+                f"Create {program} by setting up the repo's tools, as its README or AGENTS.md says, "
+                f"or fix `{name}` in .rnfab/config.toml.",
             )
         else:
             findings.problem(
@@ -158,15 +222,17 @@ def check_claude(config, findings):
             "the Claude Code plugin has no commit in its install record, so its version can't be compared",
             f"Run {PLUGIN_UPDATE_FIX}.",
         )
-    result = run(["claude", "plugin", "configure", expected.PLUGIN_ID])
-    if result is None or result.returncode != 0:
+    result = run(["claude", "plugin", "configure", expected.PLUGIN_ID, "--json"])
+    unset = read_required_unset_options(result)
+    if unset is None:
+        why = command_failure(result) if result is None or result.returncode != 0 else "it printed no JSON listing"
         findings.warning(
             "plugin-option",
-            f"`claude plugin configure` couldn't list the plugin's options: {command_failure(result)}",
+            f"`claude plugin configure --json` couldn't list the plugin's options: {why}",
             f"Run `claude plugin configure {expected.PLUGIN_ID}` and fix what it reports.",
         )
         return commit
-    for option in OPTION_NOT_SET.findall(result.stdout):
+    for option in unset:
         value = configured_url(config, expected.PLUGIN_OPTIONS.get(option, "")) or f"<your {option}>"
         values = shlex.quote(json.dumps({option: value}))
         findings.problem(
@@ -175,6 +241,18 @@ def check_claude(config, findings):
             f"Run `echo {values} | claude plugin configure {expected.PLUGIN_ID} --values-stdin`.",
         )
     return commit
+
+
+def read_required_unset_options(result):
+    """Return the required options that have no value, from `claude plugin configure --json`, or None."""
+    if result is None or result.returncode != 0:
+        return None
+    try:
+        listing = json.loads(result.stdout)
+        schema, unconfigured = listing["schema"], listing["unconfigured"]
+        return [option for option in unconfigured if schema.get(option, {}).get("required")]
+    except (AttributeError, KeyError, TypeError, ValueError):
+        return None
 
 
 def read_plugin_record(claude_dir, findings):
@@ -198,15 +276,30 @@ def read_plugin_record(claude_dir, findings):
     return next((record for record in records if record.get("scope") == "user"), records[0])
 
 
+def holds_skills(link):
+    """Whether the link leads to a folder of skills, each in its own folder with a SKILL.md."""
+    return link.is_dir() and any(link.glob(f"*/{SKILL_FILE}"))
+
+
 def check_skills_link(runtime, link, home, findings):
-    if link.exists():
+    if holds_skills(link):
         return
-    detail = f"{link} is a link to a folder that's gone" if link.is_symlink() else f"there's no skills link at {link}"
+    if link.is_symlink() and not link.exists():
+        detail = f"{link} is a link to a folder that's gone"
+    elif link.is_dir():
+        detail = f"{link} leads to a folder with no skills in it"
+    elif link.exists():
+        detail = f"{link} is a file, not a link to the skills folder"
+    else:
+        detail = f"there's no skills link at {link}"
     clone = home / expected.SKILLS_CLONE
     steps = [
         f"mkdir -p {shlex.quote(str(link.parent))}",
         f"ln -sfn {shlex.quote(str(clone / 'skills'))} {shlex.quote(str(link))}",
     ]
+    if link.exists() and not link.is_symlink():
+        # ln would put the link inside a folder, and `-f` would delete a file.
+        steps.insert(1, f"mv {shlex.quote(str(link))} {shlex.quote(str(link) + '.old')}")
     if not (clone / "skills").is_dir():
         steps.insert(0, f"git clone {expected.REPO_URL} {shlex.quote(str(clone))}")
     findings.problem(f"{runtime}-skills", detail, f"Run `{' && '.join(steps)}`.")
@@ -239,8 +332,19 @@ def check_codex_servers(config, findings):
     )
 
 
+def list_opencode_servers():
+    """Return OpenCode's `mcp list` result, asking again while its server answers that none are configured."""
+    for attempt in range(OPENCODE_LIST_ATTEMPTS):
+        result = run(["opencode", "mcp", "list"])
+        if result is None or result.returncode != 0 or OPENCODE_NO_SERVERS not in result.stdout.lower():
+            return result
+        if attempt < OPENCODE_LIST_ATTEMPTS - 1:
+            sleep(OPENCODE_LIST_WAIT_SECONDS)
+    return result
+
+
 def check_opencode_servers(config, findings):
-    result = run(["opencode", "mcp", "list"])
+    result = list_opencode_servers()
     if result is None or result.returncode != 0:
         findings.warning(
             "opencode-mcp",
@@ -248,16 +352,21 @@ def check_opencode_servers(config, findings):
             "Run `opencode service restart`, then `opencode mcp list`.",
         )
         return
-    listed = {server for server in expected.MCP_SERVERS if re.search(rf"\b{server}\b", result.stdout)}
+    text = ANSI_ESCAPE.sub("", result.stdout)
+    listed = set(OPENCODE_SERVER_LINE.findall(text))
+    if not listed and OPENCODE_NO_SERVERS not in text.lower():
+        findings.warning(
+            "opencode-mcp",
+            "`opencode mcp list` printed a listing doctor can't read",
+            "Run `opencode mcp list` and check that `kaneo` and `outline` are in it.",
+        )
+        return
     report_missing_servers(
         "opencode",
         config,
         listed,
         findings,
-        lambda server, url: (
-            f"Add {server} under `mcp` in ~/.config/opencode/opencode.json, as adapters/opencode/opencode.json shows, "
-            f"with the URL {url}. Then run `opencode service restart`."
-        ),
+        lambda server, url: f"Run `opencode mcp add {server} --url {url} --global && opencode service restart`.",
     )
 
 
