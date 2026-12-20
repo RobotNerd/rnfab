@@ -34,6 +34,9 @@ PLUGIN_OPTIONS = {"kaneo_url": "kaneo.url", "outline_url": "outline.url"}
 # The MCP servers Codex and OpenCode need, each with the config key for its base URL and its path.
 MCP_SERVERS = {"kaneo": ("kaneo.url", "/api/mcp"), "outline": ("outline.url", "/mcp")}
 
+# The skills the plugin ships, which are the folders in skills/. A skills link has to lead to all of them.
+SHIPPED_SKILLS = ("draw", "groom", "plan", "work")
+
 # Where each runtime reads skills from, and the clone the link points into, all under the home folder.
 CODEX_SKILLS_LINK = ".agents/skills/rnfab"
 OPENCODE_SKILLS_LINK = ".config/opencode/skills/rnfab"

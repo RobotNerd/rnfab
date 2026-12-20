@@ -295,9 +295,34 @@ def read_plugin_record(claude_dir, findings):
     return next((record for record in records if record.get("scope") == "user"), records[0])
 
 
-def holds_skills(link):
-    """Whether the link leads to a folder of skills, each in its own folder with a SKILL.md."""
-    return link.is_dir() and any(link.glob(f"*/{SKILL_FILE}"))
+def missing_skills(folder):
+    """Return the skills the plugin ships that the folder lacks. Each is a folder with a SKILL.md file."""
+    return [name for name in expected.SHIPPED_SKILLS if not (folder / name / SKILL_FILE).is_file()]
+
+
+def find_deleted_files(clone):
+    """Return the tracked files under skills/ that are deleted from the clone, or None when git can't say."""
+    result = run(["git", "-C", str(clone), "ls-files", "--deleted", "-z", "--", "skills"])
+    if result is None or result.returncode != 0:
+        return None
+    return [path for path in result.stdout.split("\0") if path]
+
+
+def restore_clone_steps(clone, missing):
+    """Return the steps that make the clone hold the skills, and what is wrong with it. Nothing is deleted."""
+    quoted = shlex.quote(str(clone))
+    if not os.path.lexists(clone):
+        return [f"git clone {expected.REPO_URL} {quoted}"], ""
+    why = f", and the clone at {clone} is missing the skills {', '.join(missing)}"
+    deleted = find_deleted_files(clone) if (clone / ".git").exists() else None
+    if deleted:
+        # Only the deleted files are restored, since `git restore skills` would also undo the developer's edits.
+        return [f"git -C {quoted} ls-files --deleted -z -- skills | xargs -0 git -C {quoted} restore --"], why
+    if deleted == [] and len(missing) < len(expected.SHIPPED_SKILLS):
+        # Nothing is deleted and some skills are there, so the clone is older than the command.
+        return [f"git -C {quoted} pull --ff-only"], why
+    # Nothing in a clone that isn't usable can be restored, and it might hold the developer's files.
+    return [f"mv {quoted} {shlex.quote(str(unused_name(clone)))}", f"git clone {expected.REPO_URL} {quoted}"], why
 
 
 def unused_name(path):
@@ -311,28 +336,21 @@ def unused_name(path):
 
 
 def check_skills_link(runtime, link, home, findings):
-    if holds_skills(link):
+    missing = missing_skills(link) if link.is_dir() else list(expected.SHIPPED_SKILLS)
+    if not missing:
         return
     if link.is_symlink() and not link.exists():
         detail = f"{link} is a link to a folder that's gone"
     elif link.is_dir():
-        detail = f"{link} leads to a folder with no skills in it"
+        detail = f"{link} leads to a folder that is missing the skills {', '.join(missing)}"
     else:
         detail = f"{link} is a file, not a link to the skills folder"
     clone = home / expected.SKILLS_CLONE
-    quoted_clone = shlex.quote(str(clone))
     steps = []
-    if not holds_skills(clone / "skills"):
-        if not os.path.lexists(clone):
-            steps.append(f"git clone {expected.REPO_URL} {quoted_clone}")
-        else:
-            detail += f", and the clone at {clone} has no skills in it"
-            if (clone / ".git").exists():
-                steps.append(f"git -C {quoted_clone} restore skills")
-            else:
-                # Nothing in a clone that isn't git can be restored, and it might hold the developer's files.
-                steps.append(f"mv {quoted_clone} {shlex.quote(str(unused_name(clone)))}")
-                steps.append(f"git clone {expected.REPO_URL} {quoted_clone}")
+    clone_missing = missing_skills(clone / "skills")
+    if clone_missing:
+        steps, why = restore_clone_steps(clone, clone_missing)
+        detail += why
     steps.append(f"mkdir -p {shlex.quote(str(link.parent))}")
     if link.exists() and not link.is_symlink():
         # ln would put the link inside a folder, and `-f` would delete a file.

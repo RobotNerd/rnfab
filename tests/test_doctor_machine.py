@@ -10,12 +10,14 @@ import subprocess
 import sys
 import textwrap
 import time
+from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
 import pytest
 
 from rnfab import doctor as doctor_command
+from rnfab import expected
 from rnfab.doctor_checks import machine as machine_checks
 
 CONFIG = """\
@@ -84,6 +86,12 @@ def git(cwd, *arguments):
     return subprocess.run(
         ["git", *arguments], capture_output=True, check=True, cwd=cwd, env=environment, text=True
     ).stdout.strip()
+
+
+def write_skills(folder, names):
+    for name in names:
+        (folder / name).mkdir(parents=True, exist_ok=True)
+        (folder / name / "SKILL.md").write_text(f"---\nname: {name}\n---\n")
 
 
 class Machine:
@@ -216,8 +224,7 @@ class Machine:
 
     def make_skills_clone(self):
         skills = self.home / ".local/share/rnfab/skills"
-        (skills / "plan").mkdir(parents=True, exist_ok=True)
-        (skills / "plan/SKILL.md").write_text("---\nname: plan\n---\n")
+        write_skills(skills, expected.SHIPPED_SKILLS)
         return skills
 
     def skills_link_path(self, runtime):
@@ -251,18 +258,23 @@ class Machine:
         self.sleeps.append(seconds)
         self.now += seconds
 
-    def make_skills_remote(self):
-        """Make a git remote that holds the skills, and return the settings that let `git clone` of rnfab reach it."""
-        work = self.root / "skills-work"
-        work.mkdir()
-        git(work, "init", "--quiet", "--initial-branch=main")
-        (work / "skills/plan").mkdir(parents=True)
-        (work / "skills/plan/SKILL.md").write_text("---\nname: plan\n---\n")
-        git(work, "add", ".")
-        git(work, "commit", "--quiet", "-m", "skills")
-        remote = self.root / "skills remote.git"
-        git(work, "clone", "--bare", "--quiet", ".", str(remote))
-        self.skills_remote = remote
+    def make_skills_remote(self, later=()):
+        """Make a git remote that holds the skills, without those in `later`, which `publish_later` adds."""
+        self.skills_work = self.root / "skills-work"
+        self.skills_work.mkdir()
+        git(self.skills_work, "init", "--quiet", "--initial-branch=main")
+        write_skills(self.skills_work / "skills", [name for name in expected.SHIPPED_SKILLS if name not in later])
+        git(self.skills_work, "add", ".")
+        git(self.skills_work, "commit", "--quiet", "-m", "skills")
+        self.skills_remote = self.root / "skills remote.git"
+        git(self.skills_work, "clone", "--bare", "--quiet", ".", str(self.skills_remote))
+        git(self.skills_work, "remote", "add", "origin", str(self.skills_remote))
+
+    def publish_later(self, names):
+        write_skills(self.skills_work / "skills", names)
+        git(self.skills_work, "add", ".")
+        git(self.skills_work, "commit", "--quiet", "-m", "more skills")
+        git(self.skills_work, "push", "--quiet", "origin", "main")
 
     def fix_environment(self):
         """The environment a developer's shell has, with the GitHub address of rnfab leading to the fake remote."""
@@ -640,6 +652,18 @@ def break_link_with_dangling_link(path):
     path.symlink_to(path.parent / "gone")
 
 
+def break_link_to_an_unrelated_skill(path):
+    (path.parent / "elsewhere/other").mkdir(parents=True)
+    (path.parent / "elsewhere/other/SKILL.md").write_text("other")
+    path.symlink_to(path.parent / "elsewhere")
+
+
+def break_link_to_folders_named_skill_md(path):
+    for name in expected.SHIPPED_SKILLS:
+        (path.parent / "elsewhere" / name / "SKILL.md").mkdir(parents=True)
+    path.symlink_to(path.parent / "elsewhere")
+
+
 def break_link_to_a_folder_without_skills(path):
     (path.parent / "elsewhere").mkdir()
     path.symlink_to(path.parent / "elsewhere")
@@ -653,8 +677,17 @@ def break_link_to_a_folder_without_skills(path):
         break_link_with_empty_folder,
         break_link_with_dangling_link,
         break_link_to_a_folder_without_skills,
+        break_link_to_an_unrelated_skill,
+        break_link_to_folders_named_skill_md,
     ],
-    ids=["file", "empty-folder", "broken-link", "link-to-a-folder-without-skills"],
+    ids=[
+        "file",
+        "empty-folder",
+        "broken-link",
+        "link-to-a-folder-without-skills",
+        "unrelated-skill",
+        "skill-md-folders",
+    ],
 )
 def test_problem_and_a_working_fix_when_the_skills_link_does_not_lead_to_skills(machine, runtime, break_it):
     getattr(machine, f"install_{runtime}")()
@@ -773,15 +806,32 @@ def make_clone(machine):
 @pytest.mark.parametrize("runtime", ["codex", "opencode"])
 @pytest.mark.parametrize(
     "state",
-    ["absent", "git-skills-emptied", "git-skills-folder-gone", "plain-empty-skills-folder", "plain-other-files"],
+    [
+        "absent",
+        "git-skills-emptied",
+        "git-skills-folder-gone",
+        "git-deleted-beside-edits",
+        "git-older-than-the-command",
+        "plain-empty-skills-folder",
+        "plain-other-files",
+    ],
 )
 def test_the_fix_restores_the_skills_and_deletes_nothing_in_any_state_of_the_clone(machine, runtime, state):
     getattr(machine, f"install_{runtime}")()
-    machine.make_skills_remote()
+    machine.make_skills_remote(later=("work",) if state == "git-older-than-the-command" else ())
     clone = machine.home / ".local/share/rnfab"
     if state.startswith("git"):
         make_clone(machine)
-        shutil.rmtree(clone / "skills/plan" if state == "git-skills-emptied" else clone / "skills")
+        if state == "git-skills-emptied":
+            shutil.rmtree(clone / "skills/plan")
+        elif state == "git-skills-folder-gone":
+            shutil.rmtree(clone / "skills")
+        elif state == "git-deleted-beside-edits":
+            (clone / "skills/plan/SKILL.md").unlink()
+            (clone / "skills/work/SKILL.md").write_text("the developer's edit\n")
+            (clone / "skills/notes.txt").write_text("the developer's note")
+        else:
+            machine.publish_later(("work",))
     elif state == "plain-empty-skills-folder":
         (clone / "skills").mkdir(parents=True)
     elif state == "plain-other-files":
@@ -795,7 +845,13 @@ def test_the_fix_restores_the_skills_and_deletes_nothing_in_any_state_of_the_clo
     run_fix(machine, problem)
 
     assert machine.doctor("--machine").returncode == 0
-    assert (clone / "skills/plan/SKILL.md").is_file()
+    assert all((clone / "skills" / name / "SKILL.md").is_file() for name in expected.SHIPPED_SKILLS)
+    if state == "git-deleted-beside-edits":
+        assert (clone / "skills/work/SKILL.md").read_text() == "the developer's edit\n"
+        assert (clone / "skills/notes.txt").read_text() == "the developer's note"
+    if state == "git-older-than-the-command":
+        assert "work" in problem["detail"]
+        assert "pull --ff-only" in problem["fix"]
     if state == "plain-other-files":
         kept = list(machine.home.glob(".local/share/rnfab.old*/notes.txt"))
         assert [path.read_text() for path in kept] == ["the developer's own file"]
@@ -928,3 +984,27 @@ def test_one_warning_and_no_long_wait_when_opencode_stalls(machine, monkeypatch)
     assert time.monotonic() - started < 10
     assert only(result, "warnings")["check"] == "opencode-mcp"
     assert report_of(result)["problems"] == []
+
+
+def test_the_skills_shipped_are_the_skills_folder_of_this_repo():
+    skills = Path(__file__).resolve().parent.parent / "skills"
+
+    shipped = sorted(path.name for path in skills.iterdir() if (path / "SKILL.md").is_file())
+
+    assert sorted(expected.SHIPPED_SKILLS) == shipped
+
+
+def test_problem_names_the_skills_that_are_missing_when_the_link_leads_to_some_of_them(machine):
+    machine.install_codex()
+    folder = machine.home / "some skills"
+    write_skills(folder, ("draw", "groom"))
+    machine.make_skills_clone()
+    link = machine.skills_link_path("codex")
+    link.parent.mkdir(parents=True)
+    link.symlink_to(folder)
+
+    problem = only(machine.doctor("--machine"))
+
+    assert "plan" in problem["detail"]
+    assert "work" in problem["detail"]
+    assert "draw" not in problem["detail"]
