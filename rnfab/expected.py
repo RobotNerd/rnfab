@@ -15,6 +15,24 @@ ENV_KEYS = (
     "TELEGRAM_CHAT_ID",
 )
 
+# Where rnfab installs from, and the branch every install follows.
+REPO_URL = "https://github.com/RobotNerd/rnfab"
+MAIN_BRANCH = "main"
+PLUGIN_ID = "rnfab@rnfab"
+# Diagrams run `npx`, which needs this Node version or later.
+MIN_NODE_MAJOR = 20
+
+# The plugin's required options, each with the config key that holds the same URL.
+PLUGIN_OPTIONS = {"kaneo_url": "kaneo.url", "outline_url": "outline.url"}
+
+# The MCP servers Codex and OpenCode need, each with the config key for its base URL and its path.
+MCP_SERVERS = {"kaneo": ("kaneo.url", "/api/mcp"), "outline": ("outline.url", "/mcp")}
+
+# Where each runtime reads skills from, and the clone the link points into, all under the home folder.
+CODEX_SKILLS_LINK = ".agents/skills/rnfab"
+OPENCODE_SKILLS_LINK = ".config/opencode/skills/rnfab"
+SKILLS_CLONE = ".local/share/rnfab"
+
 # Lines .gitignore needs, so secrets and local state are never committed.
 IGNORE_LINES = (".env", ".rnfab/local/")
 
