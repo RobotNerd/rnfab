@@ -230,3 +230,56 @@ def test_error_without_a_traceback_when_the_notify_settings_are_malformed(tmp_pa
     assert "notify" in normal_run.stderr
     assert_no_secret(test_run)
     assert_no_secret(normal_run)
+
+
+@pytest.mark.parametrize("arguments", [["--test"], ["--skill", "work", "--kind", "STOP", "--text", "stopped"]])
+def test_no_crash_when_notifications_are_off_and_the_webhook_is_malformed(tmp_path, servers, arguments):
+    discord, telegram = servers([(204, None)]), servers([(200, {"ok": True})])
+    repo = make_repo(tmp_path, telegram.url, enabled=False)
+    environment = {**fake_environment(discord), "DISCORD_WEBHOOK_URL": "https://[broken"}
+
+    result = run_with_environment(repo, environment, *arguments)
+
+    assert result.returncode == 0
+    assert_no_secret(result)
+
+
+def test_ordinary_words_are_kept_and_only_the_token_is_hidden_when_discord_echoes_the_token(tmp_path, servers):
+    discord, telegram = servers([(400, {"message": "x"})]), servers([(200, {"ok": True})])
+    environment = webhook_environment(discord)
+    discord.responses[:] = [(400, {"message": f"webhooks need a valid token, not {WEBHOOK_TOKEN}"})]
+    repo = make_repo(tmp_path, telegram.url)
+
+    result = run_with_environment(repo, environment, "--test")
+
+    assert WEBHOOK_TOKEN not in result.stdout + result.stderr
+    assert "webhooks need a valid token" in result.stderr
+
+
+@pytest.mark.parametrize("arguments", [["--test"], ["--skill", "work", "--kind", "STOP", "--text", "stopped"]])
+def test_channel_names_are_kept_when_the_webhook_path_holds_a_channel_name(tmp_path, servers, arguments):
+    discord, telegram = servers([(500, {"message": "down"})]), servers([(200, {"ok": True})])
+    environment = {**fake_environment(discord), "DISCORD_WEBHOOK_URL": f"{discord.url}/telegram/discord-hook"}
+    repo = make_repo(tmp_path, telegram.url)
+
+    result = run_with_environment(repo, environment, *arguments)
+
+    report = json.loads(result.stdout)
+    if arguments == ["--test"]:
+        assert [(entry["channel"], entry["status"]) for entry in report["results"]] == [
+            ("discord", "failed"),
+            ("telegram", "sent"),
+        ]
+    else:
+        assert report["sent_to"] == "telegram"
+
+
+def test_a_short_bot_token_is_hidden_when_telegram_echoes_it(tmp_path, servers):
+    discord, telegram = servers([(204, None)]), servers([(200, {"ok": False, "description": "bad token tok1"})])
+    repo = make_repo(tmp_path, telegram.url)
+    environment = {**fake_environment(discord), "TELEGRAM_BOT_TOKEN": "tok1"}
+
+    result = run_with_environment(repo, environment, "--test")
+
+    assert "tok1" not in result.stdout + result.stderr
+    assert "bad token" in result.stderr

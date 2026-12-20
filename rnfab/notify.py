@@ -44,12 +44,12 @@ def main(argv=None):
     try:
         result = notify(arguments)
     except (ConfigError, EnvError, NotifyError) as error:
-        result = {"sent_to": None, "warning": f"notification not sent: {error}"}
+        result = {"sent_to": None, "warning": f"notification not sent: {redact(str(error))}"}
     except Exception as error:  # noqa: BLE001 - anything unexpected is still only a warning, so the skill carries on
         result = {"sent_to": None, "warning": f"notification not sent: unexpected {type(error).__name__}"}
     if "warning" in result:
-        print(redact(f"warning: {result['warning']}"), file=sys.stderr)
-    print(redact(json.dumps(result)))
+        print(f"warning: {result['warning']}", file=sys.stderr)
+    print(json.dumps(result))
     return 0
 
 
@@ -95,6 +95,8 @@ def notify(arguments, start=None):
     settings = notify_settings(config)
     if not settings.get("enabled", False):
         return {"sent_to": None, "reason": "notifications are off"}
+    # Each text from a service is redacted before it goes into the result, so the result's own fields stay as they are.
+    redact = Redactor.for_repo(repo_root)
 
     text = message(arguments, repo_root, settings.get("emoji", DEFAULT_EMOJI))
     failures = []
@@ -103,7 +105,7 @@ def notify(arguments, start=None):
         try:
             build_notifier(channel, repo_root).send(arguments.kind, text)
         except (EnvError, NotifierError, NotifyError) as error:
-            failures.append(f"{name}: {error}")
+            failures.append(f"{name}: {redact(str(error))}")
             continue
         write_marker(repo_root)
         result = {"sent_to": name}
@@ -140,25 +142,25 @@ def run_test(arguments, start=None, redact=None):
             print(json.dumps({"results": [], "reason": "notifications are off"}))
             return 0
         text = test_message(arguments, repo_root, settings.get("emoji", DEFAULT_EMOJI))
-        results = [send_test(channel, text, repo_root) for channel in channels_in_order(settings)]
+        results = [send_test(channel, text, repo_root, redact) for channel in channels_in_order(settings)]
     except (ConfigError, EnvError, NotifyError) as error:
-        print(redact(f"error: test notification not sent: {error}"), file=sys.stderr)
+        print(f"error: test notification not sent: {redact(str(error))}", file=sys.stderr)
         return 1
-    print(redact(json.dumps({"results": results})))
+    print(json.dumps({"results": results}))
     failed = [result for result in results if result["status"] == "failed"]
     for result in failed:
-        print(redact(f"error: {result['channel']} failed: {result['reason']}"), file=sys.stderr)
+        print(f"error: {result['channel']} failed: {result['reason']}", file=sys.stderr)
     if not results:
         print("error: no channels in notify.channels", file=sys.stderr)
     return 1 if failed or not results else 0
 
 
-def send_test(channel, text, repo_root):
+def send_test(channel, text, repo_root, redact):
     name = channel.get("type", "unknown")
     try:
         build_notifier(channel, repo_root).send(TEST_KIND, text)
     except (EnvError, NotifierError, NotifyError) as error:
-        return {"channel": name, "reason": str(error), "status": "failed"}
+        return {"channel": name, "reason": redact(str(error)), "status": "failed"}
     except Exception as error:  # noqa: BLE001 - one channel's failure must not stop the others from being tested
         # The text of an unexpected error might quote a secret URL, so only its type is reported.
         return {"channel": name, "reason": f"unexpected {type(error).__name__}", "status": "failed"}
