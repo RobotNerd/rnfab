@@ -144,6 +144,20 @@ def run_gh(repo_root, arguments):
 
 def check_commands(repo_root, config):
     failures = []
+    for name, command, program in find_unusable_commands(repo_root, config):
+        if program is None:
+            failures.append(f"{name} {command!r} can't be split into a program and arguments")
+        else:
+            failures.append(f"{name} {command!r}: {program} isn't on the path")
+    return failures
+
+
+def find_unusable_commands(repo_root, config):
+    """Return (key, command, program) for each check command whose program can't be run.
+
+    The program is None when the command can't be split into a program and arguments.
+    """
+    unusable = []
     for name in CHECK_COMMAND_KEYS:
         command = config.get(name)
         if not command:
@@ -151,10 +165,10 @@ def check_commands(repo_root, config):
         try:
             program = shlex.split(command)[0]
         except (IndexError, ValueError):
-            failures.append(f"{name} {command!r} can't be split into a program and arguments")
+            unusable.append((name, command, None))
             continue
         # A program with a slash is a path in the repo, as in .venv/bin/ruff.
         found = (repo_root / program).is_file() if "/" in program else shutil.which(program)
         if not found:
-            failures.append(f"{name} {command!r}: {program} isn't on the path")
-    return failures
+            unusable.append((name, command, program))
+    return unusable

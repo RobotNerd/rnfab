@@ -1,0 +1,392 @@
+"""The machine group: the tools and installs the skills need on this machine.
+
+Checks `gh`, the repo's check commands, Node, the rnfab command, and each agent runtime that is installed
+(Claude Code, Codex, OpenCode). A runtime that isn't installed adds nothing. It runs only read-only commands, each
+with a timeout and no input, and changes nothing.
+"""
+
+import json
+import os
+import re
+import shlex
+import shutil
+import subprocess
+from dataclasses import dataclass
+from pathlib import Path
+
+from rnfab import expected
+from rnfab.config import ConfigError, load_config, lookup
+from rnfab.doctor_checks import Findings
+from rnfab.preflight import find_unusable_commands
+
+NAME = "machine"
+SUMMARY = "check the tools, installs, and runtime setup on this machine; it uses the network"
+
+# gh and git reach the network, so they get time to answer, but a hung one must not hang doctor.
+COMMAND_TIMEOUT_SECONDS = 30
+# A commit id is long, and twelve characters are enough to tell two apart.
+SHORT_COMMIT_LENGTH = 12
+OPTION_NOT_SET = re.compile(r"^\W*(\w+) — .*\(required, not set\)", re.MULTILINE)
+PLUGIN_UPDATE_FIX = (
+    f"`claude plugin marketplace update rnfab`, then `claude plugin update {expected.PLUGIN_ID} --scope user`"
+)
+
+
+@dataclass
+class Install:
+    name: str
+    commit: str
+    fix: str
+
+
+def check(repo_root):
+    findings = Findings()
+    home = Path.home()
+    config = read_config(repo_root)
+    check_gh(findings)
+    check_check_commands(repo_root, config, findings)
+    check_node(findings)
+    plugin_commit = check_claude(config, findings) if shutil.which("claude") else None
+    clone = None
+    for runtime, link_path, check_servers in (
+        ("codex", expected.CODEX_SKILLS_LINK, check_codex_servers),
+        ("opencode", expected.OPENCODE_SKILLS_LINK, check_opencode_servers),
+    ):
+        if shutil.which(runtime):
+            link = home / link_path
+            check_skills_link(runtime, link, home, findings)
+            check_servers(config, findings)
+            clone = clone or find_clone(link)
+    check_versions(find_command_install(), plugin_commit, clone, findings)
+    return findings
+
+
+def read_config(repo_root):
+    try:
+        return load_config(repo_root)
+    except ConfigError:
+        # The files group reports a missing or broken config.
+        return {}
+
+
+def run(arguments, environment=None):
+    """Run a read-only command. Return the finished process, or None when it timed out or couldn't start."""
+    try:
+        return subprocess.run(
+            arguments,
+            capture_output=True,
+            check=False,
+            env=environment,
+            errors="replace",
+            stdin=subprocess.DEVNULL,
+            text=True,
+            timeout=COMMAND_TIMEOUT_SECONDS,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+
+
+def command_failure(result):
+    if result is None:
+        return f"didn't finish in {COMMAND_TIMEOUT_SECONDS} seconds"
+    return (result.stderr.strip() or result.stdout.strip() or f"exited {result.returncode}").splitlines()[0]
+
+
+def check_gh(findings):
+    if not shutil.which("gh"):
+        findings.problem(
+            "gh",
+            "gh isn't installed or isn't on the path",
+            "Install the GitHub CLI (`brew install gh` on macOS, or https://cli.github.com), then run `gh auth login`.",
+        )
+        return
+    result = run(["gh", "auth", "status"])
+    if result is None:
+        findings.warning(
+            "gh", f"`gh auth status` {command_failure(result)}", "Run `gh auth status` and fix what it reports."
+        )
+    elif result.returncode != 0:
+        findings.problem("gh", f"gh isn't signed in: {command_failure(result)}", "Run `gh auth login`.")
+
+
+def check_check_commands(repo_root, config, findings):
+    for name, command, program in find_unusable_commands(repo_root, config):
+        if program is None:
+            findings.problem(
+                "check-command",
+                f"{name} {command!r} can't be split into a program and arguments",
+                f"Fix `{name}` in .rnfab/config.toml.",
+            )
+        else:
+            findings.problem(
+                "check-command",
+                f"{name} {command!r}: {program} isn't on the path",
+                f"Install `{program}`, or fix `{name}` in .rnfab/config.toml.",
+            )
+
+
+def check_node(findings):
+    fix = "Install Node 20 or later, such as `brew install node`. Only the draw skill needs it."
+    if not shutil.which("node"):
+        findings.warning("node", "Node isn't installed or isn't on the path", fix)
+        return
+    result = run(["node", "--version"])
+    match = re.match(r"v(\d+)", result.stdout) if result and result.returncode == 0 else None
+    if not match:
+        findings.warning("node", f"`node --version` gave no version: {command_failure(result)}", fix)
+    elif int(match.group(1)) < expected.MIN_NODE_MAJOR:
+        findings.warning(
+            "node", f"Node is {result.stdout.strip()}, and the draw skill needs {expected.MIN_NODE_MAJOR} or later", fix
+        )
+
+
+def configured_url(config, key, suffix=""):
+    url = lookup(config, key)
+    return f"{url.rstrip('/')}{suffix}" if isinstance(url, str) and url else None
+
+
+def check_claude(config, findings):
+    """Check the plugin and its options. Return the plugin's installed commit, or None when it has none."""
+    claude_dir = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
+    plugin = read_plugin_record(claude_dir, findings)
+    if plugin is None:
+        return None
+    commit = plugin.get("gitCommitSha")
+    if not commit:
+        findings.warning(
+            "install-version",
+            "the Claude Code plugin has no commit in its install record, so its version can't be compared",
+            f"Run {PLUGIN_UPDATE_FIX}.",
+        )
+    result = run(["claude", "plugin", "configure", expected.PLUGIN_ID])
+    if result is None or result.returncode != 0:
+        findings.warning(
+            "plugin-option",
+            f"`claude plugin configure` couldn't list the plugin's options: {command_failure(result)}",
+            f"Run `claude plugin configure {expected.PLUGIN_ID}` and fix what it reports.",
+        )
+        return commit
+    for option in OPTION_NOT_SET.findall(result.stdout):
+        value = configured_url(config, expected.PLUGIN_OPTIONS.get(option, "")) or f"<your {option}>"
+        values = shlex.quote(json.dumps({option: value}))
+        findings.problem(
+            "plugin-option",
+            f"the plugin option {option} isn't set",
+            f"Run `echo {values} | claude plugin configure {expected.PLUGIN_ID} --values-stdin`.",
+        )
+    return commit
+
+
+def read_plugin_record(claude_dir, findings):
+    """Return the plugin's install record, preferring the user-scope one. Report a plugin that isn't installed."""
+    path = claude_dir / "plugins/installed_plugins.json"
+    try:
+        records = json.loads(path.read_text(encoding="utf-8"))["plugins"].get(expected.PLUGIN_ID, [])
+    except FileNotFoundError:
+        records = []
+    except (KeyError, AttributeError, OSError, ValueError):
+        findings.warning("plugin", f"{path} couldn't be read", "Run `claude plugin list` to see what is installed.")
+        return None
+    if not records:
+        findings.problem(
+            "plugin",
+            f"the Claude Code plugin {expected.PLUGIN_ID} isn't installed",
+            f"Run `claude plugin marketplace add {expected.REPO_URL.removeprefix('https://github.com/')}`, "
+            f"then `claude plugin install {expected.PLUGIN_ID} --scope user`.",
+        )
+        return None
+    return next((record for record in records if record.get("scope") == "user"), records[0])
+
+
+def check_skills_link(runtime, link, home, findings):
+    if link.exists():
+        return
+    detail = f"{link} is a link to a folder that's gone" if link.is_symlink() else f"there's no skills link at {link}"
+    clone = home / expected.SKILLS_CLONE
+    steps = [
+        f"mkdir -p {shlex.quote(str(link.parent))}",
+        f"ln -sfn {shlex.quote(str(clone / 'skills'))} {shlex.quote(str(link))}",
+    ]
+    if not (clone / "skills").is_dir():
+        steps.insert(0, f"git clone {expected.REPO_URL} {shlex.quote(str(clone))}")
+    findings.problem(f"{runtime}-skills", detail, f"Run `{' && '.join(steps)}`.")
+
+
+def report_missing_servers(runtime, config, listed, findings, fix_for):
+    for server, (url_key, path) in expected.MCP_SERVERS.items():
+        if server not in listed:
+            url = configured_url(config, url_key, path) or f"<your {server} URL>{path}"
+            findings.problem(
+                f"{runtime}-mcp", f"the {server} MCP server isn't set up in {runtime}", fix_for(server, url)
+            )
+
+
+def check_codex_servers(config, findings):
+    result = run(["codex", "mcp", "list", "--json"])
+    try:
+        listed = {server["name"] for server in json.loads(result.stdout)} if result and result.returncode == 0 else None
+    except (KeyError, TypeError, ValueError):
+        listed = None
+    if listed is None:
+        findings.warning(
+            "codex-mcp",
+            f"`codex mcp list --json` couldn't list the servers: {command_failure(result)}",
+            "Run `codex mcp list` and fix what it reports.",
+        )
+        return
+    report_missing_servers(
+        "codex", config, listed, findings, lambda server, url: f"Run `codex mcp add {server} --url {url}`."
+    )
+
+
+def check_opencode_servers(config, findings):
+    result = run(["opencode", "mcp", "list"])
+    if result is None or result.returncode != 0:
+        findings.warning(
+            "opencode-mcp",
+            f"`opencode mcp list` couldn't list the servers: {command_failure(result)}",
+            "Run `opencode service restart`, then `opencode mcp list`.",
+        )
+        return
+    listed = {server for server in expected.MCP_SERVERS if re.search(rf"\b{server}\b", result.stdout)}
+    report_missing_servers(
+        "opencode",
+        config,
+        listed,
+        findings,
+        lambda server, url: (
+            f"Add {server} under `mcp` in ~/.config/opencode/opencode.json, as adapters/opencode/opencode.json shows, "
+            f"with the URL {url}. Then run `opencode service restart`."
+        ),
+    )
+
+
+def find_clone(link):
+    """Return the clone a skills link points into, when it is a git clone."""
+    if not link.exists():
+        return None
+    clone = link.resolve().parent
+    return clone if (clone / ".git").exists() else None
+
+
+@dataclass
+class CommandInstall:
+    commit: str | None
+    installer: str | None
+    url: str | None
+
+
+def find_command_install():
+    """Read how the rnfab command on the path was installed, from its virtual environment. None if it isn't there."""
+    program = shutil.which("rnfab")
+    if not program:
+        return None
+    venv = Path(program).resolve().parent.parent
+    if (venv / "uv-receipt.toml").is_file():
+        installer = "uv"
+    elif (venv / "pipx_metadata.json").is_file():
+        installer = "pipx"
+    else:
+        installer = None
+    commit = url = None
+    for path in sorted(venv.glob("lib/python*/site-packages/rnfab-*.dist-info/direct_url.json")):
+        try:
+            record = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        commit = record.get("vcs_info", {}).get("commit_id")
+        url = record.get("url", "").removeprefix("git+") or None
+    return CommandInstall(commit, installer, url)
+
+
+def command_upgrade_fix(installer):
+    if installer == "uv":
+        return "`uv tool upgrade rnfab`"
+    if installer == "pipx":
+        return "`pipx upgrade rnfab`"
+    return f"`pipx install --force git+{expected.REPO_URL}`"
+
+
+def find_main_commit(url):
+    environment = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
+    result = run(["git", "ls-remote", url, f"refs/heads/{expected.MAIN_BRANCH}"], environment)
+    if result is None or result.returncode != 0 or not result.stdout.strip():
+        return None, command_failure(
+            result
+        ) if result is None or result.returncode != 0 else f"{url} has no {expected.MAIN_BRANCH} branch"
+    return result.stdout.split()[0], None
+
+
+def short(commit):
+    return commit[:SHORT_COMMIT_LENGTH]
+
+
+def check_versions(command, plugin_commit, clone, findings):
+    """Compare each install's commit with the newest on main, and the command's with the plugin's."""
+    installs = []
+    if command is None:
+        findings.warning(
+            "install-version",
+            "the rnfab command isn't on the path, so its version can't be compared",
+            f"Install it with {command_upgrade_fix(None)}.",
+        )
+    elif command.commit is None:
+        findings.warning(
+            "install-version",
+            "the rnfab command's install record has no commit, as in a local install, so its version can't be compared",
+            f"To follow main, install it from GitHub with {command_upgrade_fix(command.installer)}.",
+        )
+    else:
+        installs.append(Install("the rnfab command", command.commit, command_upgrade_fix(command.installer)))
+    if plugin_commit:
+        installs.append(Install("the Claude Code plugin", plugin_commit, PLUGIN_UPDATE_FIX))
+    clone_commit = None
+    if clone is not None:
+        result = run(["git", "-C", str(clone), "rev-parse", "HEAD"])
+        clone_commit = result.stdout.strip() if result and result.returncode == 0 else None
+    if clone_commit:
+        installs.append(
+            Install(f"the skills clone at {clone}", clone_commit, f"`git -C {shlex.quote(str(clone))} pull --ff-only`")
+        )
+    if not installs:
+        return
+    url = (command.url if command else None) or expected.REPO_URL
+    main_commit, why_not = find_main_commit(url)
+    if main_commit is None:
+        findings.warning(
+            "install-version",
+            f"the newest commit on {expected.MAIN_BRANCH} couldn't be read from {url}: {why_not}",
+            f"Check the network, then run `git ls-remote {url} refs/heads/{expected.MAIN_BRANCH}`.",
+        )
+    compare(installs, main_commit, findings)
+
+
+def compare(installs, main_commit, findings):
+    by_name = {install.name: install for install in installs}
+    command = by_name.get("the rnfab command")
+    plugin = by_name.get("the Claude Code plugin")
+    others = [install for install in installs if install not in (command, plugin)]
+    if command and plugin and command.commit != plugin.commit:
+        stale = [install for install in (command, plugin) if main_commit is None or install.commit != main_commit]
+        findings.problem(
+            "install-mismatch",
+            f"the rnfab command is at {short(command.commit)}, and the Claude Code plugin is at {short(plugin.commit)}",
+            f"Run {' and '.join(install.fix for install in stale)}.",
+        )
+        behind = []
+    else:
+        behind = [install for install in (command, plugin) if install and main_commit and install.commit != main_commit]
+    if behind:
+        names = " and ".join(install.name for install in behind)
+        findings.warning(
+            "install-behind",
+            f"{names} {'is' if len(behind) == 1 else 'are'} behind the newest commit on {expected.MAIN_BRANCH}",
+            f"Run {' and '.join(install.fix for install in behind)}.",
+        )
+    for install in others:
+        if main_commit and install.commit != main_commit:
+            findings.warning(
+                "install-behind",
+                f"{install.name} is behind the newest commit on {expected.MAIN_BRANCH}",
+                f"Run {install.fix}.",
+            )
