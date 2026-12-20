@@ -1,4 +1,5 @@
-"""What a configured repo looks like: its config keys, retired settings, ignore lines, and .env key names.
+"""What a configured repo looks like: its config keys, retired settings, ignore lines, .env key names, and the
+Kaneo columns and labels and the Outline folder it needs.
 
 `rnfab doctor` compares a repo with this. Each key listed here is read by code or by a skill.
 """
@@ -66,3 +67,29 @@ RETIRED_SETTINGS = {
     "time_tracking": "Delete the [time_tracking] section. Time tracking was removed.",
     "worker_timeout_minutes": "Delete the key. Nothing reads it.",
 }
+
+# The Kaneo columns a project needs, in this order. `planned` and `archived` are built-in statuses, not columns.
+KANEO_COLUMNS = ("to-do", "in-progress", "in-review", "done")
+KANEO_FINAL_COLUMN = "done"
+
+# The labels the workspace needs.
+KANEO_LABELS = (
+    "bug",
+    "chore",
+    "deferred",
+    "docs",
+    "epic",
+    "feature",
+    "follow-up",
+    "manual",
+    "needs-refinement",
+    "refactor",
+    "tier-l",
+    "tier-m",
+    "tier-s",
+    "validation",
+    "wont-do",
+)
+
+# The folder, at the top of the Outline collection, that holds specs and questions docs.
+OUTLINE_SPEC_FOLDER = "spec"

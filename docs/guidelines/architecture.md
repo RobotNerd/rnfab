@@ -28,7 +28,7 @@ Tasks live in Kaneo. Specs and questions docs live in Outline. Each project's re
 | Capability table (`skills/capabilities.md`) | Maps each capability a skill names, such as starting a child thread, to its tool in T3 Code, Claude Code, Codex, and OpenCode. Skills name no runtime's tools for these. |
 | The `rnfab` command (`rnfab/`) | Work that must be exact, or would load a large payload into context. A stdlib Python package, installed once per machine with `pipx` or `uv tool`, with one subcommand per job. |
 | Notifiers (`rnfab/backends/`) | Discord and Telegram senders for `rnfab notify`, behind the `Notifier` interface. |
-| Kaneo client (`rnfab/backends/kaneo.py`, `rnfab/backends/rest.py`) | Kaneo's REST API, for `rnfab kaneo` and `rnfab board`. Skills change Kaneo only through these commands. |
+| Kaneo and Outline clients (`rnfab/backends/kaneo.py`, `rnfab/backends/outline.py`, `rnfab/backends/rest.py`) | Kaneo's and Outline's REST APIs, for `rnfab kaneo`, `rnfab board`, and `rnfab doctor`. Skills change Kaneo only through these commands. |
 | Claude Code plugin (`.claude-plugin/`, `hooks/`, `mcp.json`) | The manifests, hooks, and MCP config for Claude Code. They stay at the repo root, because a plugin manifest can't name a skills folder outside its own. |
 | Hooks (`hooks/hooks.json`) | Claude Code only. `rnfab status` runs on SessionStart, and puts the in-progress and in-review tasks in the session's context. `rnfab stop-notify` runs on Stop and StopFailure, and notifies with the session's state. |
 | Adapters (`adapters/<runtime>/`) | What Codex and OpenCode need to run the skills: the MCP config snippet, and the steps that link `skills/` into the runtime's skills folder. |
