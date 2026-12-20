@@ -356,7 +356,7 @@ Then ask the `draw` skill to re-render the diagram from its source.
 
 | Name | Kind | What it does |
 |------|------|--------------|
-| `rnfab status` | SessionStart hook | Prints the in-progress and in-review tasks, so a new session knows where things stand |
+| `rnfab status` | SessionStart hook | Prints the in-progress and in-review tasks, so a new session knows where things stand. When the repo's files have problems, it ends with one line giving their count and `rnfab doctor` |
 | `rnfab stop-notify` | Stop and StopFailure hook | Notifies with the session's state, including a usage limit and when it resets |
 | `rnfab board` | command | Prints one line per open task: key, status, title, labels, open blockers, and id |
 | `rnfab doctor` | command | Compares the repo with what a configured repo looks like, prints `ok`, `problems`, and `warnings` as JSON, and changes nothing. Each finding names the check, what's wrong, and the fix. `--files` checks only the repo's files, with no network: the config's required keys, retired settings, and unread keys, the `.gitignore` lines, `.env` not tracked, and `AGENTS.md` imported by `CLAUDE.md`. Exits 1 on a problem, and 0 on a warning alone |
