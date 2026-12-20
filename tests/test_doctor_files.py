@@ -1,0 +1,320 @@
+"""`rnfab doctor --files`: a repo's files compared with what a configured repo has."""
+
+import hashlib
+import json
+import os
+import socket
+import subprocess
+import sys
+import threading
+from pathlib import Path
+
+import pytest
+
+CONFIG = """\
+config_version = 1
+branch_prefix = "ex-"
+format_command = ""
+lint_command = ""
+remote = "origin"
+test_command = "pytest"
+throwaway_test_dir = ".rnfab/local/throwaway-tests"
+
+[kaneo]
+project_id = "project-1"
+project_slug = "EX"
+url = "{url}"
+workspace_id = "workspace-1"
+
+[notify]
+enabled = true
+
+[[notify.channels]]
+role = "primary"
+type = "discord"
+
+[outline]
+collection_id = "collection-1"
+url = "{url}"
+"""
+
+
+class ConnectionCounter:
+    """Listens on a local port and counts the connections made to it."""
+
+    def __init__(self):
+        self.count = 0
+        self.listener = socket.socket()
+        self.listener.bind(("127.0.0.1", 0))
+        self.listener.listen()
+        self.url = f"http://127.0.0.1:{self.listener.getsockname()[1]}"
+        threading.Thread(target=self.accept, daemon=True).start()
+
+    def accept(self):
+        while True:
+            try:
+                connection, _ = self.listener.accept()
+            except OSError:
+                return
+            self.count += 1
+            connection.close()
+
+    def close(self):
+        self.listener.close()
+
+
+@pytest.fixture
+def server():
+    counter = ConnectionCounter()
+    yield counter
+    counter.close()
+
+
+@pytest.fixture
+def repo(tmp_path, server):
+    path = tmp_path / "repo"
+    (path / ".rnfab").mkdir(parents=True)
+    (path / ".rnfab/config.toml").write_text(CONFIG.format(url=server.url))
+    (path / ".gitignore").write_text(".env\n.rnfab/local/\n")
+    (path / ".env").write_text("KANEO_API_KEY=fake\n")
+    (path / "AGENTS.md").write_text("# Rules\n")
+    (path / "CLAUDE.md").write_text("@AGENTS.md\n")
+    git(path, "init", "--quiet")
+    git(path, "add", ".")
+    return path
+
+
+def git(cwd, *arguments):
+    return subprocess.run(["git", *arguments], capture_output=True, check=True, cwd=cwd, text=True).stdout
+
+
+def doctor(cwd, *arguments):
+    environment = {**os.environ, "GIT_CONFIG_NOSYSTEM": "1"}
+    return subprocess.run(
+        [sys.executable, "-m", "rnfab", "doctor", "--files", *arguments],
+        capture_output=True,
+        check=False,
+        cwd=cwd,
+        env=environment,
+        text=True,
+    )
+
+
+def file_hashes(root):
+    return {
+        str(path.relative_to(root)): hashlib.sha256(path.read_bytes()).hexdigest()
+        for path in sorted(Path(root).rglob("*"))
+        if path.is_file() and ".git/" not in path.as_posix()
+    }
+
+
+def edit_config(repo, old, new):
+    path = repo / ".rnfab/config.toml"
+    text = path.read_text()
+    assert old in text
+    path.write_text(text.replace(old, new))
+
+
+def only_finding(result, group):
+    report = json.loads(result.stdout)
+    assert report["ok"] is False
+    assert result.returncode == 1
+    assert "Traceback" not in result.stderr
+    findings = report[group]
+    assert len(findings) == 1, findings
+    assert all(findings[0][field] for field in ("check", "detail", "fix"))
+    return findings[0]
+
+
+def test_ok_and_nothing_changed_when_the_repo_is_configured(repo, server):
+    before = file_hashes(repo)
+
+    result = doctor(repo)
+
+    assert result.returncode == 0, result.stderr
+    report = json.loads(result.stdout)
+    assert report["ok"] is True
+    assert report["problems"] == []
+    assert report["warnings"] == []
+    assert server.count == 0
+    assert file_hashes(repo) == before
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "name"),
+    [
+        ('branch_prefix = "ex-"\n', "", "branch_prefix"),
+        ('branch_prefix = "ex-"', 'branch_prefix = ""', "branch_prefix"),
+        ('remote = "origin"\n', "", "remote"),
+        ('test_command = "pytest"\n', "", "test_command"),
+        ('throwaway_test_dir = ".rnfab/local/throwaway-tests"\n', "", "throwaway_test_dir"),
+        ('workspace_id = "workspace-1"\n', "", "kaneo.workspace_id"),
+        ('workspace_id = "workspace-1"', 'workspace_id = ""', "kaneo.workspace_id"),
+        ('collection_id = "collection-1"\n', "", "outline.collection_id"),
+        ('project_slug = "EX"\n', "", "kaneo.project_slug"),
+    ],
+)
+def test_problem_names_the_key_when_a_required_key_is_missing_or_empty(repo, old, new, name):
+    edit_config(repo, old, new)
+
+    finding = only_finding(doctor(repo), "problems")
+
+    assert name in finding["detail"]
+
+
+def test_empty_check_commands_are_fine_but_missing_ones_are_not(repo):
+    edit_config(repo, 'lint_command = ""\n', "")
+
+    finding = only_finding(doctor(repo), "problems")
+
+    assert "lint_command" in finding["detail"]
+
+
+def test_problem_names_the_move_when_the_config_is_still_in_the_old_folder(repo):
+    (repo / ".rnfab").rename(repo / ".sdlc")
+
+    finding = only_finding(doctor(repo), "problems")
+
+    assert ".sdlc/config.toml" in finding["detail"]
+    assert ".rnfab/config.toml" in finding["fix"]
+
+
+@pytest.mark.parametrize(
+    ("addition", "name"),
+    [
+        ("tick_interval_minutes = 5\n", "tick_interval_minutes"),
+        ("worker_timeout_minutes = 30\n", "worker_timeout_minutes"),
+    ],
+)
+def test_problem_names_the_setting_when_a_top_level_retired_setting_is_present(repo, addition, name):
+    edit_config(repo, "config_version = 1\n", f"config_version = 1\n{addition}")
+
+    finding = only_finding(doctor(repo), "problems")
+
+    assert name in finding["detail"]
+
+
+def test_problem_names_the_section_when_time_tracking_is_present(repo):
+    (repo / ".rnfab/config.toml").write_text(
+        (repo / ".rnfab/config.toml").read_text() + "\n[time_tracking]\nurl = 'x'\n"
+    )
+
+    finding = only_finding(doctor(repo), "problems")
+
+    assert "time_tracking" in finding["detail"]
+
+
+def test_problem_names_chat_id_when_a_notify_channel_has_one(repo):
+    edit_config(repo, 'role = "primary"\n', 'chat_id = "42"\nrole = "primary"\n')
+
+    finding = only_finding(doctor(repo), "problems")
+
+    assert "chat_id" in finding["detail"]
+
+
+@pytest.mark.parametrize("line", [".env", ".rnfab/local/"])
+def test_problem_names_the_line_when_an_ignore_line_is_missing(repo, line):
+    kept = [kept for kept in (repo / ".gitignore").read_text().splitlines() if kept != line]
+    (repo / ".gitignore").write_text("\n".join(kept) + "\n")
+
+    finding = only_finding(doctor(repo), "problems")
+
+    assert line in finding["detail"]
+    assert ".gitignore" in finding["fix"]
+
+
+def test_problem_when_there_is_no_gitignore(repo):
+    (repo / ".gitignore").unlink()
+
+    report = json.loads(doctor(repo).stdout)
+
+    assert sorted(problem["detail"].split("`")[1] for problem in report["problems"]) == [".env", ".rnfab/local/"]
+
+
+def test_problem_when_env_is_tracked_by_git(repo):
+    git(repo, "add", "--force", ".env")
+
+    finding = only_finding(doctor(repo), "problems")
+
+    assert ".env" in finding["detail"]
+    assert "git rm --cached .env" in finding["fix"]
+
+
+def test_problem_when_agents_md_is_missing(repo):
+    (repo / "AGENTS.md").unlink()
+
+    finding = only_finding(doctor(repo), "problems")
+
+    assert "AGENTS.md" in finding["detail"]
+
+
+@pytest.mark.parametrize("content", [None, "# Rules\n"])
+def test_problem_when_claude_md_does_not_import_agents_md(repo, content):
+    if content is None:
+        (repo / "CLAUDE.md").unlink()
+    else:
+        (repo / "CLAUDE.md").write_text(content)
+
+    finding = only_finding(doctor(repo), "problems")
+
+    assert "CLAUDE.md" in finding["detail"]
+    assert "@AGENTS.md" in finding["fix"]
+
+
+def test_warning_alone_exits_zero_when_a_key_is_not_read(repo):
+    edit_config(repo, "config_version = 1\n", "config_version = 1\ntoken_budget_per_batch = 5000000\n")
+
+    result = doctor(repo)
+
+    assert result.returncode == 0
+    report = json.loads(result.stdout)
+    assert report["ok"] is True
+    assert report["problems"] == []
+    assert len(report["warnings"]) == 1
+    warning = report["warnings"][0]
+    assert "token_budget_per_batch" in warning["detail"]
+    assert all(warning[field] for field in ("check", "detail", "fix"))
+
+
+@pytest.mark.parametrize("addition", ["open_pr_cap = 2\n", "quality_gate_attempts = 3\n"])
+def test_no_warning_when_an_optional_key_is_read(repo, addition):
+    edit_config(repo, "config_version = 1\n", f"config_version = 1\n{addition}")
+
+    report = json.loads(doctor(repo).stdout)
+
+    assert report["warnings"] == []
+
+
+def test_one_problem_names_the_missing_config_when_there_is_none(tmp_path):
+    git(tmp_path, "init", "--quiet")
+
+    result = doctor(tmp_path)
+
+    finding = only_finding(result, "problems")
+    assert ".rnfab/config.toml" in finding["detail"]
+    assert "rnfab setup" in finding["fix"]
+
+
+def test_problem_when_the_config_is_not_valid_toml(repo):
+    (repo / ".rnfab/config.toml").write_text("config_version = [\n")
+
+    finding = only_finding(doctor(repo), "problems")
+
+    assert "TOML" in finding["detail"]
+
+
+def test_exit_one_with_a_message_when_the_folder_is_not_a_git_repo(tmp_path):
+    result = doctor(tmp_path)
+
+    assert result.returncode == 1
+    assert "git repository" in result.stderr
+    assert "Traceback" not in result.stderr
+
+
+def test_this_repo_has_no_findings():
+    root = Path(__file__).resolve().parent.parent
+
+    report = json.loads(doctor(root).stdout)
+
+    assert report["problems"] == []
+    assert report["warnings"] == []

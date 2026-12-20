@@ -39,6 +39,7 @@ Tasks live in Kaneo. Specs and questions docs live in Outline. Each project's re
 | Module | What it does |
 |--------|--------------|
 | `rnfab/board.py` (`rnfab board`) | Prints one line per open Kaneo task, so a skill reads the board without loading every description |
+| `rnfab/doctor.py` (`rnfab doctor`) | Compares a repo with what a configured repo looks like, and prints its problems and warnings as JSON. Each check group is a module in `rnfab/doctor_checks/`, found by itself, so a group is one new file and takes a flag named for it. `rnfab/expected.py` holds the expected state |
 | `rnfab/kaneo.py` (`rnfab kaneo`) | Reads and changes one Kaneo task by its key, with the `.env` API key, and prints JSON. It replaces the Kaneo MCP tools in skills, because the MCP sign-in expires |
 | `rnfab/notify.py` (`rnfab notify`) | Sends an ASK, DONE, or STOP notification to Discord, with Telegram as the fallback |
 | `rnfab/preflight.py` (`rnfab preflight`) | Checks that a batch can run unattended, and prints every failure: the Kaneo, Outline, and `gh` sign-ins, the check commands, manual blockers, and the open agent pull request cap |

@@ -1,0 +1,68 @@
+"""What a configured repo looks like: its config keys, retired settings, ignore lines, and .env key names.
+
+`rnfab doctor` compares a repo with this. Each key listed here is read by code or by a skill.
+"""
+
+AGENTS_FILE = "AGENTS.md"
+CLAUDE_FILE = "CLAUDE.md"
+CLAUDE_IMPORT_LINE = "@AGENTS.md"
+
+ENV_KEYS = (
+    "DISCORD_WEBHOOK_URL",
+    "KANEO_API_KEY",
+    "OUTLINE_API_KEY",
+    "TELEGRAM_BOT_TOKEN",
+    "TELEGRAM_CHAT_ID",
+)
+
+# Lines .gitignore needs, so secrets and local state are never committed.
+IGNORE_LINES = (".env", ".rnfab/local/")
+
+# Keys that must be set. The three check commands may be "": an empty one means the repo has no such check.
+REQUIRED_KEYS = (
+    "branch_prefix",
+    "config_version",
+    "format_command",
+    "kaneo.project_id",
+    "kaneo.project_slug",
+    "kaneo.url",
+    "kaneo.workspace_id",
+    "lint_command",
+    "outline.collection_id",
+    "outline.url",
+    "remote",
+    "test_command",
+    "throwaway_test_dir",
+)
+EMPTY_ALLOWED_KEYS = ("format_command", "lint_command", "test_command")
+
+# Every key something reads, as a tree. A table's value lists its keys, and a key read as a whole is None.
+# An array of tables, such as notify.channels, lists the keys of each of its tables.
+KNOWN_SETTINGS = {
+    "branch_prefix": None,
+    "config_version": None,
+    "format_command": None,
+    "kaneo": {"project_id": None, "project_slug": None, "url": None, "workspace_id": None},
+    "lint_command": None,
+    "notify": {
+        "channels": {"api_url": None, "role": None, "type": None},
+        "emoji": None,
+        "enabled": None,
+        "stop_hook": None,
+    },
+    "open_pr_cap": None,
+    "outline": {"collection_id": None, "url": None},
+    "quality_gate_attempts": None,
+    "reference_check": {"allow": None},
+    "remote": None,
+    "test_command": None,
+    "throwaway_test_dir": None,
+}
+
+# Settings that were removed, each with how to fix it. A repo still setting one has a problem, not a warning.
+RETIRED_SETTINGS = {
+    "notify.channels.chat_id": "Move the value to TELEGRAM_CHAT_ID in .env, then delete the key.",
+    "tick_interval_minutes": "Delete the key. Scheduled runs were removed.",
+    "time_tracking": "Delete the [time_tracking] section. Time tracking was removed.",
+    "worker_timeout_minutes": "Delete the key. Nothing reads it.",
+}

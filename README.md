@@ -241,6 +241,7 @@ The steps are manual.
    project_id = "<project id>"
    project_slug = "APP"
    url = "https://kaneo.example.com"
+   workspace_id = "<workspace id>"
 
    [outline]
    collection_id = "<collection id>"
@@ -358,6 +359,7 @@ Then ask the `draw` skill to re-render the diagram from its source.
 | `rnfab status` | SessionStart hook | Prints the in-progress and in-review tasks, so a new session knows where things stand |
 | `rnfab stop-notify` | Stop and StopFailure hook | Notifies with the session's state, including a usage limit and when it resets |
 | `rnfab board` | command | Prints one line per open task: key, status, title, labels, open blockers, and id |
+| `rnfab doctor` | command | Compares the repo with what a configured repo looks like, prints `ok`, `problems`, and `warnings` as JSON, and changes nothing. Each finding names the check, what's wrong, and the fix. `--files` checks only the repo's files, with no network: the config's required keys, retired settings, and unread keys, the `.gitignore` lines, `.env` not tracked, and `AGENTS.md` imported by `CLAUDE.md`. Exits 1 on a problem, and 0 on a warning alone |
 | `rnfab kaneo` | command | Reads and changes Kaneo tasks by key, with the `.env` API key, and prints JSON: `get`, `set-status`, `comment`, `label`, `relate`, `create`, `position`, and `describe` |
 | `rnfab notify` | command | Sends an ASK, DONE, or STOP notification to Discord, with Telegram as the fallback |
 | `rnfab preflight` | command | Checks that a batch can run unattended: the Kaneo, Outline, and `gh` sign-ins, the check commands, manual blockers, and the open agent pull request cap |
