@@ -230,7 +230,7 @@ def doctor_files_report(repo, capsys):
     return code, json.loads(capsys.readouterr().out)
 
 
-@pytest.mark.parametrize("body", ["exec sleep 60", None], ids=["stalled", "missing"])
+@pytest.mark.parametrize("body", ["exec /bin/sleep 60", None], ids=["stalled", "missing"])
 def test_warning_alone_when_git_cannot_say_whether_env_is_tracked(repo, tmp_path, monkeypatch, capsys, body):
     if body:
         fake_git(tmp_path, monkeypatch, body)
