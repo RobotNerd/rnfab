@@ -13,6 +13,7 @@ from doctor_fakes import (
     UNKNOWN_COLLECTION_ID,
     FakeKaneoProject,
     FakeOutline,
+    Raw,
     closed_port_url,
 )
 
@@ -426,16 +427,75 @@ def test_the_key_never_reaches_either_stream_when_a_successful_answer_echoes_it(
     assert "***" in result.stdout + result.stderr
 
 
-def test_the_key_is_hidden_in_its_encoded_forms_too(repo, kaneo):
-    key = "ab/cd efgh&ij"
+def test_a_short_key_never_reaches_either_stream_when_a_successful_answer_echoes_it(repo, kaneo):
+    kaneo.key = "fakekey"
+    kaneo.project["slug"] = "fakekey"
+
+    result = doctor(repo, "--kaneo", env={"KANEO_API_KEY": "fakekey"})
+
+    assert "fakekey" not in result.stdout
+    assert "fakekey" not in result.stderr
+    assert "***" in result.stdout
+
+
+def shown_text(result):
+    """Everything doctor shows, with the report read as text, so JSON escapes can't hide what is in it."""
+    report = json.loads(result.stdout)
+    findings = report["problems"] + report["warnings"]
+    return "".join(item["detail"] + item["fix"] for item in findings) + result.stderr
+
+
+URL_KEY = "ab/cd efgh&ij"
+JSON_KEY = 'k"ab\\cd-\u00e9 12'
+
+
+@pytest.mark.parametrize(
+    "form",
+    ["ab%2Fcd%20efgh%26ij", "ab%2fcd%20efgh%26ij", "ab/cd%20efgh%26ij", "ab%2Fcd+efgh%26ij", "ab%2fcd+efgh%26ij"],
+)
+def test_the_key_is_hidden_in_each_url_encoded_form_when_a_successful_answer_echoes_it(repo, kaneo, form):
+    kaneo.key = URL_KEY
+    kaneo.project["slug"] = form
+
+    result = doctor(repo, "--kaneo", env={"KANEO_API_KEY": URL_KEY})
+
+    assert form not in shown_text(result)
+    assert "***" in result.stdout
+
+
+@pytest.mark.parametrize(
+    ("key", "form"),
+    [
+        (JSON_KEY, json.dumps(JSON_KEY)[1:-1]),
+        (JSON_KEY, json.dumps(JSON_KEY)[1:-1].replace("\\u00e9", "\\u00E9")),
+        (JSON_KEY, json.dumps(JSON_KEY, ensure_ascii=False)[1:-1]),
+        (URL_KEY, json.dumps(URL_KEY)[1:-1].replace("/", "\\/")),
+    ],
+    ids=["escaped", "escaped-upper-case", "not-ascii-escaped", "slash-escaped"],
+)
+def test_the_key_is_hidden_in_each_json_form_when_an_error_body_echoes_it(repo, kaneo, key, form):
     kaneo.key = key
-    kaneo.project["slug"] = key
+    kaneo.fail_with = (500, Raw('{"message": "rejected ' + form + '"}'))
 
     result = doctor(repo, "--kaneo", env={"KANEO_API_KEY": key})
 
-    for form in (key, "ab%2Fcd%20efgh%26ij", "ab/cd%20efgh%26ij", "ab%2Fcd+efgh%26ij"):
-        assert form not in result.stdout + result.stderr
-    assert "***" in result.stdout
+    shown = shown_text(result)
+    assert form not in shown
+    assert key not in shown
+    assert "rejected" in shown
+
+
+@pytest.mark.parametrize(
+    "content", [b"\xff\xfe", b"not a pair\n", b'KANEO_API_KEY="open\n'], ids=["not-utf8", "bad-line", "open-quote"]
+)
+def test_one_key_problem_for_each_service_when_the_env_file_cannot_be_read(repo, content):
+    (repo / ".env").write_bytes(content)
+    environment_without_keys = {"KANEO_API_KEY": "", "OUTLINE_API_KEY": ""}
+
+    result = doctor(repo, "--kaneo", "--outline", env=environment_without_keys)
+
+    assert "Traceback" not in result.stderr
+    assert sorted(problem["check"] for problem in json.loads(result.stdout)["problems"]) == ["kaneo-key", "outline-key"]
 
 
 @pytest.mark.parametrize("service", ["kaneo", "outline"])
@@ -469,3 +529,14 @@ def test_problem_when_a_required_setting_is_not_text(repo, kaneo, value):
 
     assert problem["check"] == "kaneo-config"
     assert "project_slug" in problem["detail"]
+
+
+def test_one_key_problem_for_each_service_when_the_env_file_is_not_readable(repo):
+    if os.geteuid() == 0:
+        pytest.skip("root reads every file")
+    (repo / ".env").chmod(0)
+
+    result = doctor(repo, "--kaneo", "--outline", env={"KANEO_API_KEY": "", "OUTLINE_API_KEY": ""})
+
+    assert "Traceback" not in result.stderr
+    assert sorted(problem["check"] for problem in json.loads(result.stdout)["problems"]) == ["kaneo-key", "outline-key"]

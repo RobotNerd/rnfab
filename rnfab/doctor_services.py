@@ -45,12 +45,18 @@ def read_settings(repo_root, section, names, group, findings):
 
 def read_key(repo_root, name, group, findings):
     """Return the API key named `name` from .env or the environment, or None after adding a problem."""
-    env_path = find_env_path(repo_root)
     try:
+        env_path = find_env_path(repo_root)
         return require_secret(load_env(env_path), name, env_path)
     except EnvError as error:
         findings.problem(f"{group}-key", str(error), f"Add {name} to .env.")
-        return None
+    except OSError as error:
+        findings.problem(
+            f"{group}-key",
+            f"the .env file can't be read: {error.strerror or type(error).__name__}",
+            "Fix the file's access.",
+        )
+    return None
 
 
 def report_failure(error, service, key_name, key, group, findings):

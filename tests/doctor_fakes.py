@@ -34,6 +34,10 @@ LABELS = (
 )
 
 
+class Raw(str):
+    """A body to send as it is, so a test can send text that json.dumps would write differently."""
+
+
 class FakeService:
     """An HTTP server that answers from `route`, and refuses any request without the right bearer key."""
 
@@ -60,7 +64,7 @@ class FakeService:
                 self.reply(status, payload)
 
             def reply(self, status, payload):
-                encoded = json.dumps(payload).encode()
+                encoded = payload.encode() if isinstance(payload, Raw) else json.dumps(payload).encode()
                 self.send_response(status)
                 self.send_header("Content-Type", "application/json")
                 self.send_header("Content-Length", str(len(encoded) + (50 if fake.cut_off else 0)))
