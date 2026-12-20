@@ -7,13 +7,25 @@ Skills name what they need done, not a runtime's tool. This table maps each capa
 | Run a command | The shell tool | `Bash` | The shell tool | The `shell` tool |
 | Read and write Outline docs | The `outline` MCP tools | The `outline` MCP tools | The `outline` MCP tools, when the MCP server is configured | The `outline` MCP tools, when the MCP server is configured |
 | List providers and models | `orchestrator_capabilities`, with `search` for a model its short list omits | Not available: the session's own provider only | `list_agent_models`, for the session's own provider only | The `models` tool, for the providers it has configured |
-| Start a child thread | `delegate_task`, with `target` naming the provider and model, or left out to inherit the thread's provider, model, and options, and `isolation: "worktree"` for its own worktree; never `t3_thread_launch`, which starts top-level threads | `Agent`, with `isolation: "worktree"` for its own worktree | `spawn_agent` | `subagent`, with the `general` agent; for its own worktree, `worktree_create` first, and the worktree's path in the brief |
-| Wait for a child thread's result | The `delegate_task` result, following its `next` | The `Agent` result, or its task notification | `wait`, after `spawn_agent` | The `<background-result kind="subagent">` message, which arrives when the child finishes |
+| Start a child thread | `delegate_task`, with `target` naming the provider and model, or left out to inherit the thread's provider, model, and options, and `isolation: "worktree"` for its own worktree; never `t3_thread_launch`, which starts top-level threads | `Agent`, with `isolation: "worktree"` for its own worktree | `spawn_agent`. For a separate checkout, follow [Codex worktrees](#codex-worktrees) first. | `subagent`, with the `general` agent; for its own worktree, `worktree_create` first, and the worktree's path in the brief |
+| Wait for a child thread's result | The `delegate_task` result, following its `next` | The `Agent` result, or its task notification | `wait_agent` for an update. Read the child’s final message for its result. A timeout leaves the child running. | The `<background-result kind="subagent">` message, which arrives when the child finishes |
 | Open a pull request | `pull_request_create` | `gh pr create`, through `Bash` | `gh pr create`, through the shell tool | `gh pr create`, through `shell` |
 | Link a pull request guide | The guide link from `write_pull_request_guides` | The pull request link | The pull request link | The pull request link |
 | Watch a pull request | `watch_pull_request`, which wakes the thread on a failed check, a review comment, and the merge | Not available: when the developer next writes, check once with `gh pr checks <PR url>`, `gh pr view <PR url> --json state,comments,reviews`, and, for inline review comments, `gh api --paginate repos/{owner}/{repo}/pulls/<number>/comments`, where gh fills in `{owner}` and `{repo}` from the current repo. Record the IDs of the comments handled in a task comment, so a later check skips them | Not available: when the developer next writes, check once with `gh pr checks <PR url>`, `gh pr view <PR url> --json state,comments,reviews`, and, for inline review comments, `gh api --paginate repos/{owner}/{repo}/pulls/<number>/comments`, where gh fills in `{owner}` and `{repo}` from the current repo. Record the IDs of the comments handled in a task comment, so a later check skips them | Not available: when the developer next writes, check once with `gh pr checks <PR url>`, `gh pr view <PR url> --json state,comments,reviews`, and, for inline review comments, `gh api --paginate repos/{owner}/{repo}/pulls/<number>/comments`, where gh fills in `{owner}` and `{repo}` from the current repo. Record the IDs of the comments handled in a task comment, so a later check skips them |
 | Read a failed check's log | `ci_logs` | `gh run view <run id> --log-failed`, through `Bash` | `gh run view <run id> --log-failed`, through the shell tool | `gh run view <run id> --log-failed`, through `shell` |
 | Load a skill | The skill tool | `Skill` | Reads `SKILL.md` from `.agents/skills` | `skill` |
+
+## Codex worktrees
+
+In native Codex, children share the parent’s checkout by default. When a task needs its own worktree, choose a fresh branch and an unused absolute path in a writable directory outside the batch checkout. Run this once per task before starting its child:
+
+```bash
+git worktree add -b "<coder-branch>" "<path>" "<batch-branch>"
+```
+
+On success Git reports the checked-out commit. If creation fails, report the blocker and leave the child unstarted.
+
+Give the child the absolute path and branch in its brief. Have it verify its working directory and branch before editing, use that directory for every command, and use absolute paths there for file edits. Merge from the batch checkout. After the merge, remove only the clean worktree created for that task with `git worktree remove "<path>"`. Keep it on failure for recovery.
 
 ## Starting a child on another model
 
