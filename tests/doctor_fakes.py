@@ -42,6 +42,8 @@ class FakeService:
         self.refuse = refuse
         # A (status, body) that every authorized request gets, in place of its route.
         self.fail_with = None
+        # Sends a body shorter than the length it promises, then closes the connection.
+        self.cut_off = False
         self.requests = []
         fake = self
 
@@ -61,9 +63,11 @@ class FakeService:
                 encoded = json.dumps(payload).encode()
                 self.send_response(status)
                 self.send_header("Content-Type", "application/json")
-                self.send_header("Content-Length", str(len(encoded)))
+                self.send_header("Content-Length", str(len(encoded) + (50 if fake.cut_off else 0)))
                 self.end_headers()
                 self.wfile.write(encoded)
+                if fake.cut_off:
+                    self.close_connection = True
 
             def do_GET(self):
                 self.handle_request("GET")
@@ -92,6 +96,8 @@ class FakeKaneoProject(FakeService):
             for index, slug in enumerate(("to-do", "in-progress", "in-review", "done"))
         ]
         self.labels = list(LABELS)
+        # Replaces the answer to the workspace's label list.
+        self.labels_answer = None
 
     def route(self, method, path, body):
         if method == "GET" and path == f"/api/project/{self.project['id']}":
@@ -100,6 +106,8 @@ class FakeKaneoProject(FakeService):
             return 200, self.columns
         if method == "GET" and path == f"/api/label/workspace/{WORKSPACE_ID}":
             # Each label on a task is also listed as a copy that has a taskId.
+            if self.labels_answer is not None:
+                return 200, self.labels_answer
             workspace = [{"id": f"label-{name}", "name": name, "taskId": None} for name in self.labels]
             copies = [{"id": f"copy-{name}", "name": name, "taskId": "task-1"} for name in LABELS]
             return 200, workspace + copies

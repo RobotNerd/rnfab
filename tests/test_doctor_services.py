@@ -65,7 +65,7 @@ def repo(tmp_path, kaneo, outline):
     return path
 
 
-def doctor(repo, *arguments, without=()):
+def doctor(repo, *arguments, without=(), env=None):
     """Run `rnfab doctor`, with every group but the machine's unless flags are given.
 
     The machine group reads what this machine has installed, so a test can't fix its result. Keys
@@ -73,6 +73,7 @@ def doctor(repo, *arguments, without=()):
     """
     arguments = arguments or ("--files", "--kaneo", "--outline")
     environment = {**os.environ, "KANEO_API_KEY": KANEO_KEY, "OUTLINE_API_KEY": OUTLINE_KEY}
+    environment.update(env or {})
     for name in without:
         del environment[name]
         env_file = repo / ".env"
@@ -341,3 +342,130 @@ def test_the_key_never_reaches_the_output_when_the_service_echoes_it_in_an_error
     assert key not in result.stdout + result.stderr
     # A cut-off key would still be most of the key.
     assert key[:8] not in result.stdout + result.stderr
+
+
+@pytest.mark.parametrize("items", [[None], [{}], ["text"], [[]]], ids=["null", "empty-object", "text", "list"])
+@pytest.mark.parametrize("what", ["labels", "columns"])
+def test_kaneo_problem_and_outline_still_checked_when_a_list_holds_the_wrong_items(repo, kaneo, outline, what, items):
+    if what == "labels":
+        kaneo.labels_answer = items
+    else:
+        kaneo.columns = items
+    outline.tree = []
+
+    result = doctor(repo)
+
+    assert result.returncode == 1
+    assert "Traceback" not in result.stderr
+    assert [problem["check"] for problem in json.loads(result.stdout)["problems"]] == ["kaneo-response", "outline-spec"]
+
+
+@pytest.mark.parametrize("items", [[None], [{}]], ids=["null", "empty-object"])
+def test_outline_problem_and_kaneo_still_checked_when_the_documents_are_the_wrong_items(repo, kaneo, outline, items):
+    outline.tree = items
+    kaneo.project["slug"] = "OTHER"
+
+    result = doctor(repo)
+
+    assert result.returncode == 1
+    assert "Traceback" not in result.stderr
+    assert [problem["check"] for problem in json.loads(result.stdout)["problems"]] == [
+        "kaneo-project",
+        "outline-response",
+    ]
+
+
+@pytest.mark.parametrize("service", ["kaneo", "outline"])
+def test_one_problem_and_the_other_service_checked_when_the_service_url_is_not_a_url(repo, kaneo, outline, service):
+    edit_config(repo, f'url = "{(kaneo if service == "kaneo" else outline).url}"', 'url = "bad"')
+    other = outline if service == "kaneo" else kaneo
+    other.tree = []
+    kaneo.project["slug"] = "OTHER"
+
+    result = doctor(repo)
+
+    assert result.returncode == 1
+    assert "Traceback" not in result.stderr
+    checks = [problem["check"] for problem in json.loads(result.stdout)["problems"]]
+    assert f"{service}-unreachable" in checks
+    assert len(checks) == 2
+
+
+@pytest.mark.parametrize("service", ["kaneo", "outline"])
+def test_one_problem_and_the_other_service_checked_when_an_answer_is_cut_off(repo, kaneo, outline, service):
+    (kaneo if service == "kaneo" else outline).cut_off = True
+
+    result = doctor(repo, f"--{service}")
+
+    assert result.returncode == 1
+    assert "Traceback" not in result.stderr
+    assert [problem["check"] for problem in json.loads(result.stdout)["problems"]] == [f"{service}-unreachable"]
+
+
+def echo_in_slug(fake):
+    fake.project["slug"] = KANEO_KEY
+
+
+def echo_in_workspace(fake):
+    fake.project["workspaceId"] = KANEO_KEY
+
+
+def echo_in_column(fake):
+    fake.columns.append({"slug": KANEO_KEY, "position": 9, "isFinal": False})
+
+
+@pytest.mark.parametrize("echo", [echo_in_slug, echo_in_workspace, echo_in_column])
+def test_the_key_never_reaches_either_stream_when_a_successful_answer_echoes_it(repo, kaneo, echo):
+    echo(kaneo)
+
+    result = doctor(repo, "--kaneo")
+
+    assert result.stdout.strip()
+    assert KANEO_KEY not in result.stdout
+    assert KANEO_KEY not in result.stderr
+    assert "***" in result.stdout + result.stderr
+
+
+def test_the_key_is_hidden_in_its_encoded_forms_too(repo, kaneo):
+    key = "ab/cd efgh&ij"
+    kaneo.key = key
+    kaneo.project["slug"] = key
+
+    result = doctor(repo, "--kaneo", env={"KANEO_API_KEY": key})
+
+    for form in (key, "ab%2Fcd%20efgh%26ij", "ab/cd%20efgh%26ij", "ab%2Fcd+efgh%26ij"):
+        assert form not in result.stdout + result.stderr
+    assert "***" in result.stdout
+
+
+@pytest.mark.parametrize("service", ["kaneo", "outline"])
+@pytest.mark.parametrize("section", ['{name} = "oops"\n', "{name} = 5\n"], ids=["text", "number"])
+def test_one_problem_and_the_other_service_checked_when_a_section_is_not_a_table(
+    repo, kaneo, outline, service, section
+):
+    path = repo / ".rnfab/config.toml"
+    config = path.read_text()
+    start = config.index(f"[{service}]")
+    next_table = config.find("\n[", start + 1)
+    config = config[:start] + (config[next_table + 1 :] if next_table != -1 else "")
+    path.write_text(config.replace("config_version = 1\n", "config_version = 1\n" + section.format(name=service), 1))
+    kaneo.project["slug"] = "OTHER"
+    outline.tree = []
+
+    result = doctor(repo, "--kaneo", "--outline")
+
+    assert result.returncode == 1
+    assert "Traceback" not in result.stderr
+    checks = [problem["check"] for problem in json.loads(result.stdout)["problems"]]
+    assert f"{service}-config" in checks
+    assert len(checks) == 2
+
+
+@pytest.mark.parametrize("value", ["5", "[1]", "true"])
+def test_problem_when_a_required_setting_is_not_text(repo, kaneo, value):
+    edit_config(repo, 'project_slug = "EX"', f"project_slug = {value}")
+
+    problem = only_problem(doctor(repo, "--kaneo"), "kaneo")
+
+    assert problem["check"] == "kaneo-config"
+    assert "project_slug" in problem["detail"]

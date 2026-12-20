@@ -16,8 +16,8 @@ class MalformedResponse(Exception):
 
 
 def require_list(answer, what):
-    if not isinstance(answer, list):
-        raise MalformedResponse(f"the {what} aren't a list")
+    if not isinstance(answer, list) or not all(isinstance(item, dict) for item in answer):
+        raise MalformedResponse(f"the {what} aren't a list of objects")
     return answer
 
 
@@ -28,10 +28,17 @@ def read_settings(repo_root, section, names, group, findings):
     except (ConfigError, tomllib.TOMLDecodeError) as error:
         findings.problem(f"{group}-config", f"can't read the config to check {section}: {error}", "Fix the config.")
         return None
-    missing = [name for name in names if not table.get(name)]
+    if not isinstance(table, dict):
+        findings.problem(
+            f"{group}-config", f"{section} in the config must be a table", f"Make `{section}` a `[{section}]` table."
+        )
+        return None
+    missing = [name for name in names if not isinstance(table.get(name), str) or not table[name]]
     if missing:
         keys = ", ".join(f"{section}.{name}" for name in missing)
-        findings.problem(f"{group}-config", f"{keys} is not set in the config", f"Set {keys}; `rnfab setup` can.")
+        findings.problem(
+            f"{group}-config", f"{keys} is not set to text in the config", f"Set {keys}; `rnfab setup` can."
+        )
         return None
     return table
 
