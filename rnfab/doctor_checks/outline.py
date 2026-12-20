@@ -7,7 +7,14 @@ from rnfab import expected
 from rnfab.backends.outline import OutlineApi
 from rnfab.backends.rest import RestError
 from rnfab.doctor_checks import Findings
-from rnfab.doctor_services import read_key, read_settings, report_failure
+from rnfab.doctor_services import (
+    MalformedResponse,
+    read_key,
+    read_settings,
+    report_failure,
+    report_malformed,
+    require_list,
+)
 
 NAME = "outline"
 SUMMARY = "check the Outline collection and its spec folder (needs the network)"
@@ -25,6 +32,8 @@ def check(repo_root):
             check_collection(OutlineApi(settings["url"], key), settings["collection_id"], findings)
         except RestError as error:
             report_failure(error, "Outline", KEY_NAME, key, NAME, findings)
+        except (KeyError, TypeError, MalformedResponse) as error:
+            report_malformed(error, "Outline", NAME, findings)
     return findings
 
 
@@ -42,7 +51,7 @@ def check_collection(api, collection_id, findings):
             "Set outline.collection_id to the collection's id.",
         )
         return
-    titles = [node["title"] for node in api.document_tree(collection_id)]
+    titles = [node["title"] for node in require_list(api.document_tree(collection_id), "documents")]
     if expected.OUTLINE_SPEC_FOLDER not in titles:
         findings.problem(
             "outline-spec",

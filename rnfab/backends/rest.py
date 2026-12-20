@@ -45,7 +45,8 @@ class RestClient:
             with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:
                 raw = response.read()
         except urllib.error.HTTPError as error:
-            reason = error.read().decode(errors="replace").strip()[:MAX_ERROR_TEXT]
+            # A service might echo the key back. Hide it before the text is cut, so no part of it survives.
+            reason = error.read().decode(errors="replace").replace(self.api_key, "***").strip()[:MAX_ERROR_TEXT]
             message = f"{self.service}: {step}: HTTP {error.code}{': ' + reason if reason else ''}"
             raise RestError(message, error.code) from None
         except (urllib.error.URLError, OSError) as error:

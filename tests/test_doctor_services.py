@@ -10,6 +10,7 @@ from doctor_fakes import (
     COLLECTION_ID,
     KANEO_KEY,
     OUTLINE_KEY,
+    UNKNOWN_COLLECTION_ID,
     FakeKaneoProject,
     FakeOutline,
     closed_port_url,
@@ -31,7 +32,7 @@ url = "{kaneo_url}"
 workspace_id = "workspace-1"
 
 [outline]
-collection_id = "collection-1"
+collection_id = "6f1c9d52-3b7e-4c1a-9a53-0d2e8f4b7a10"
 url = "{outline_url}"
 """
 
@@ -268,3 +269,75 @@ def test_both_services_are_reported_and_the_files_still_checked_when_kaneo_is_do
     report = json.loads(result.stdout)
     groups = sorted(problem["check"].split("-")[0] for problem in report["problems"])
     assert groups == ["agents", "kaneo", "outline"]
+
+
+@pytest.mark.parametrize("collection_id", [UNKNOWN_COLLECTION_ID, "not an id!"], ids=["unknown-uuid", "not-an-id"])
+def test_problem_when_the_outline_collection_id_is_unknown_or_invalid(repo, collection_id):
+    edit_config(repo, COLLECTION_ID, collection_id)
+
+    problem = only_problem(doctor(repo), "outline")
+
+    assert collection_id in problem["detail"]
+
+
+@pytest.mark.parametrize("body", [{}, [], None, {"data": None}], ids=["empty-object", "list", "null", "null-data"])
+def test_kaneo_problem_and_outline_still_checked_when_kaneo_answers_in_an_unknown_shape(repo, kaneo, outline, body):
+    kaneo.fail_with = (200, body)
+    outline.tree = []
+
+    result = doctor(repo)
+
+    assert result.returncode == 1
+    assert "Traceback" not in result.stderr
+    problems = json.loads(result.stdout)["problems"]
+    assert [problem["check"] for problem in problems] == ["kaneo-response", "outline-spec"]
+    assert all(problem[field] for problem in problems for field in ("check", "detail", "fix"))
+
+
+def test_outline_problem_and_kaneo_still_checked_when_outline_answers_in_an_unknown_shape(repo, kaneo, outline):
+    outline.collection_answer = {}
+    kaneo.project["slug"] = "OTHER"
+
+    result = doctor(repo)
+
+    assert result.returncode == 1
+    assert "Traceback" not in result.stderr
+    problems = json.loads(result.stdout)["problems"]
+    assert [problem["check"] for problem in problems] == ["kaneo-project", "outline-response"]
+
+
+@pytest.mark.parametrize("column_answer", [{}, "none"], ids=["object", "text"])
+def test_kaneo_problem_when_the_columns_answer_is_not_a_list(repo, kaneo, column_answer):
+    kaneo.columns = column_answer
+
+    problem = only_problem(doctor(repo), "kaneo")
+
+    assert problem["check"] == "kaneo-response"
+
+
+@pytest.mark.parametrize("config", [b"config_version = 1\n\xff\xfe", b"config_version = [\n"], ids=["not-utf8", "toml"])
+def test_both_services_report_a_problem_when_the_config_cannot_be_read(repo, config):
+    (repo / ".rnfab/config.toml").write_bytes(config)
+
+    result = doctor(repo, "--kaneo", "--outline")
+
+    assert result.returncode == 1
+    assert "Traceback" not in result.stderr
+    assert [problem["check"] for problem in json.loads(result.stdout)["problems"]] == ["kaneo-config", "outline-config"]
+
+
+@pytest.mark.parametrize("service", ["kaneo", "outline"])
+@pytest.mark.parametrize("padding", [0, 255], ids=["echoed", "cut-where-the-text-is-shortened"])
+def test_the_key_never_reaches_the_output_when_the_service_echoes_it_in_an_error(
+    repo, kaneo, outline, service, padding
+):
+    fake, key = (kaneo, KANEO_KEY) if service == "kaneo" else (outline, OUTLINE_KEY)
+    fake.fail_with = (500, {"message": "x" * padding + f" upstream rejected {key}"})
+
+    result = doctor(repo, f"--{service}")
+
+    assert result.returncode == 1
+    assert [problem["check"] for problem in json.loads(result.stdout)["problems"]] == [f"{service}-unreachable"]
+    assert key not in result.stdout + result.stderr
+    # A cut-off key would still be most of the key.
+    assert key[:8] not in result.stdout + result.stderr

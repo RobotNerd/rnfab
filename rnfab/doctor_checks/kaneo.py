@@ -7,7 +7,14 @@ from rnfab import expected
 from rnfab.backends.kaneo import KaneoApi
 from rnfab.backends.rest import RestError
 from rnfab.doctor_checks import Findings
-from rnfab.doctor_services import read_key, read_settings, report_failure
+from rnfab.doctor_services import (
+    MalformedResponse,
+    read_key,
+    read_settings,
+    report_failure,
+    report_malformed,
+    require_list,
+)
 
 NAME = "kaneo"
 SUMMARY = "check the Kaneo project's id, slug, workspace, columns, and labels (needs the network)"
@@ -26,6 +33,8 @@ def check(repo_root):
             check_project(KaneoApi(settings["url"], key), settings, findings)
         except RestError as error:
             report_failure(error, "Kaneo", KEY_NAME, key, NAME, findings)
+        except (KeyError, TypeError, MalformedResponse) as error:
+            report_malformed(error, "Kaneo", NAME, findings)
     return findings
 
 
@@ -54,10 +63,10 @@ def check_project(api, settings, findings):
             f"the project is in workspace {project['workspaceId']}, and the config has {settings['workspace_id']}",
             f"Set kaneo.workspace_id to {project['workspaceId']}, or fix kaneo.project_id.",
         )
-    check_columns(api.list_columns(settings["project_id"]), findings)
+    check_columns(require_list(api.list_columns(settings["project_id"]), "columns"), findings)
     # Labels belong to the workspace, so the wrong one has none worth checking.
     if workspace_matches:
-        check_labels(api.list_workspace_labels(settings["workspace_id"]), findings)
+        check_labels(require_list(api.list_workspace_labels(settings["workspace_id"]), "labels"), findings)
 
 
 def check_columns(columns, findings):

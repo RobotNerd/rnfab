@@ -11,6 +11,16 @@ from rnfab.env import EnvError, find_env_path, load_env, require_secret
 REFUSED_STATUSES = (401, 403)
 
 
+class MalformedResponse(Exception):
+    """A service answered with success, in a shape rnfab doesn't expect."""
+
+
+def require_list(answer, what):
+    if not isinstance(answer, list):
+        raise MalformedResponse(f"the {what} aren't a list")
+    return answer
+
+
 def read_settings(repo_root, section, names, group, findings):
     """Return the config's `[section]` table, or None after adding a problem when `names` can't all be read."""
     try:
@@ -46,3 +56,14 @@ def report_failure(error, service, key_name, key, group, findings):
         )
     else:
         findings.problem(f"{group}-unreachable", f"{service} can't be checked: {text}", f"Check {service} is running.")
+
+
+def report_malformed(error, service, group, findings):
+    """Add the problem for an answer with an unexpected shape, so the other groups still run."""
+    # A KeyError's text is the missing field's name. Nothing else here is the service's own text.
+    what = f"it has no {error}" if isinstance(error, KeyError) else str(error) or type(error).__name__
+    findings.problem(
+        f"{group}-response",
+        f"{service} answered in a shape rnfab doesn't expect ({what})",
+        f"Check that the URL in the config is {service} itself, not a proxy or a login page, and that it is current.",
+    )
