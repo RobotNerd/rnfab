@@ -4,6 +4,7 @@ import sys
 
 from rnfab import (
     board,
+    doctor,
     kaneo,
     notify,
     preflight,
@@ -17,6 +18,7 @@ from rnfab import (
 # Each module's `main` takes the arguments after the subcommand name, and returns the exit code.
 COMMANDS = {
     "board": (board.main, "print the open Kaneo tasks, one line each"),
+    "doctor": (doctor.main, "check a repo against what a configured repo looks like, and change nothing"),
     "kaneo": (
         kaneo.main,
         "read and change Kaneo tasks by key: get, set-status, comment, label, relate, create, and more",
