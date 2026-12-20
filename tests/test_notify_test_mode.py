@@ -87,3 +87,65 @@ def test_a_channel_missing_its_secret_is_reported_without_stopping_the_others(tm
     assert telegram.requests == []
     assert "telegram" in result.stderr
     assert "TELEGRAM_CHAT_ID" in result.stderr
+
+
+SECRET_WEBHOOK = "hooks.example.com/api/webhooks/1/leaky-secret-xyz"
+
+
+def run_with_environment(repo, environment, *arguments):
+    return subprocess.run(
+        [sys.executable, "-m", "rnfab", "notify", *arguments],
+        capture_output=True,
+        check=False,
+        cwd=repo,
+        env=environment,
+        text=True,
+        timeout=30,
+    )
+
+
+def test_channel_fails_without_the_url_and_the_next_is_tested_when_the_webhook_has_no_scheme(tmp_path, servers):
+    discord, telegram = servers([(204, None)]), servers([(200, {"ok": True})])
+    repo = make_repo(tmp_path, telegram.url)
+    environment = {**fake_environment(discord), "DISCORD_WEBHOOK_URL": SECRET_WEBHOOK}
+
+    result = run_with_environment(repo, environment, "--test")
+
+    assert result.returncode == 1
+    assert "Traceback" not in result.stderr
+    assert "leaky-secret-xyz" not in result.stdout + result.stderr
+    assert len(telegram.requests) == 1
+    by_channel = {entry["channel"]: entry for entry in json.loads(result.stdout)["results"]}
+    assert by_channel["telegram"]["status"] == "sent"
+    assert by_channel["discord"]["status"] == "failed"
+    assert by_channel["discord"]["reason"]
+
+
+def test_channel_fails_without_the_token_when_the_telegram_api_url_has_no_scheme(tmp_path, servers):
+    discord, telegram = servers([(204, None)]), servers([(200, {"ok": True})])
+    repo = make_repo(tmp_path, "api.example.com")
+
+    result = run_notify_test(repo, discord)
+
+    assert result.returncode == 1
+    assert "Traceback" not in result.stderr
+    assert FAKE_TOKEN not in result.stdout + result.stderr
+    assert len(discord.requests) == 1
+    by_channel = {entry["channel"]: entry for entry in json.loads(result.stdout)["results"]}
+    assert by_channel["discord"]["status"] == "sent"
+    assert by_channel["telegram"]["status"] == "failed"
+    assert telegram.requests == []
+
+
+def test_failover_gets_a_normal_notification_without_the_url_leaking_when_the_webhook_has_no_scheme(tmp_path, servers):
+    discord, telegram = servers([(204, None)]), servers([(200, {"ok": True})])
+    repo = make_repo(tmp_path, telegram.url)
+    environment = {**fake_environment(discord), "DISCORD_WEBHOOK_URL": SECRET_WEBHOOK}
+
+    result = run_with_environment(repo, environment, "--skill", "work", "--kind", "STOP", "--text", "stopped")
+
+    assert result.returncode == 0
+    assert "Traceback" not in result.stderr
+    assert "leaky-secret-xyz" not in result.stdout + result.stderr
+    assert len(telegram.requests) == 1
+    assert json.loads(result.stdout)["sent_to"] == "telegram"

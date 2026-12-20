@@ -148,6 +148,9 @@ def send_test(channel, text, repo_root):
         build_notifier(channel, repo_root).send(TEST_KIND, text)
     except (EnvError, NotifierError, NotifyError) as error:
         return {"channel": name, "reason": str(error), "status": "failed"}
+    except Exception as error:  # noqa: BLE001 - one channel's failure must not stop the others from being tested
+        # The text of an unexpected error might quote a secret URL, so only its type is reported.
+        return {"channel": name, "reason": f"unexpected {type(error).__name__}", "status": "failed"}
     return {"channel": name, "status": "sent"}
 
 
