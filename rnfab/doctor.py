@@ -49,7 +49,8 @@ def main(argv=None, start=None):
 
 def redact_all(items, redact):
     """Hide secrets in every finding, since a service's answer can end up in a detail or a fix."""
-    return [{field: redact(text) for field, text in item.items()} for item in items]
+    # The check's name is structure, so it is left as it is.
+    return [{**item, "detail": redact(item["detail"]), "fix": redact(item["fix"])} for item in items]
 
 
 def find_groups():

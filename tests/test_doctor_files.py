@@ -495,3 +495,34 @@ def test_one_group_crashing_is_one_problem_and_the_others_still_run(repo, monkey
     assert "RuntimeError" in crashed[0]["detail"]
     assert "secret-text-in-the-message" not in captured.out + captured.err
     assert any(problem["check"].startswith("outline") for problem in problems)
+
+
+@pytest.mark.parametrize(
+    "content",
+    [b"\xff\xfe", b"not a pair\n", b'KANEO_API_KEY="open\n', b"DISCORD_WEBHOOK_URL=https://[broken\n"],
+    ids=["not-utf8", "bad-line", "open-quote", "broken-webhook"],
+)
+def test_ok_when_the_env_file_is_malformed_and_only_the_files_are_checked(repo, content):
+    (repo / ".env").write_bytes(content)
+
+    result = doctor(repo)
+
+    assert result.returncode == 0, result.stderr
+    assert "Traceback" not in result.stderr
+    assert json.loads(result.stdout) == {"ok": True, "problems": [], "warnings": []}
+
+
+def test_ok_when_the_webhook_is_malformed_in_the_environment(repo):
+    environment = {**os.environ, "DISCORD_WEBHOOK_URL": "https://[broken", "KANEO_API_KEY": "x"}
+
+    result = subprocess.run(
+        [sys.executable, "-m", "rnfab", "doctor", "--files"],
+        capture_output=True,
+        check=False,
+        cwd=repo,
+        env=environment,
+        text=True,
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert "Traceback" not in result.stderr

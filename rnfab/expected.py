@@ -16,6 +16,11 @@ ENV_KEYS = (
     "TELEGRAM_CHAT_ID",
 )
 
+# The .env values that are secrets, which are hidden in any output. The chat id isn't one.
+SECRET_ENV_KEYS = ("KANEO_API_KEY", "OUTLINE_API_KEY", "TELEGRAM_BOT_TOKEN")
+# The .env values that are URLs with a secret in them.
+SECRET_URL_ENV_KEYS = ("DISCORD_WEBHOOK_URL",)
+
 # Where rnfab installs from, and the branch every install follows.
 REPO_URL = "https://github.com/RobotNerd/rnfab"
 MAIN_BRANCH = "main"
