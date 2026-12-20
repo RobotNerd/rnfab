@@ -65,7 +65,12 @@ def repo(tmp_path, kaneo, outline):
 
 
 def doctor(repo, *arguments, without=()):
-    """Run `rnfab doctor`. Keys named in `without` are in neither the environment nor .env."""
+    """Run `rnfab doctor`, with every group but the machine's unless flags are given.
+
+    The machine group reads what this machine has installed, so a test can't fix its result. Keys
+    named in `without` are in neither the environment nor .env.
+    """
+    arguments = arguments or ("--files", "--kaneo", "--outline")
     environment = {**os.environ, "KANEO_API_KEY": KANEO_KEY, "OUTLINE_API_KEY": OUTLINE_KEY}
     for name in without:
         del environment[name]
