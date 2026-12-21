@@ -16,7 +16,7 @@ from rnfab.config import ConfigError, find_repo_root
 from rnfab.validate import split_sections
 
 DECISIONS_PATH = ".rnfab/guidelines.json"
-DECISIONS = ("take", "merge", "keep")
+DECISIONS = ("keep", "merge", "take")
 MISSING = "missing"
 DIFFERENT = "different"
 
@@ -69,15 +69,11 @@ def read_text(path):
 
 
 def default_sections(name):
-    """Return the default doc's sections, in order, without the ones derived from the headings."""
+    """Return the default doc's sections, in order."""
     text = read_text(expected.DEFAULT_GUIDELINES_FOLDER / name)
     if text is None:
         raise ReviewError(f"rnfab's default {name} is missing from its package")
-    return {
-        section: body
-        for section, body in split_sections(text).items()
-        if section not in expected.DERIVED_GUIDELINE_SECTIONS
-    }
+    return split_sections(text)
 
 
 def load_decisions(root):
@@ -114,12 +110,12 @@ def unreviewed_sections(root):
                 continue
             entries.append(
                 {
+                    "default": default.strip(),
                     "doc": name,
+                    "repo": own[section].strip() if state == DIFFERENT else None,
+                    "required": required,
                     "section": section,
                     "state": state,
-                    "required": required,
-                    "default": default.strip(),
-                    "repo": own[section].strip() if state == DIFFERENT else None,
                 }
             )
     # sorted() is stable, so the rest stays in doc and section order.
@@ -143,7 +139,7 @@ def record_decision(root, doc, section, decision):
     decisions = load_decisions(root)
     decisions.setdefault(name, {})[section] = {"decision": decision, "default_hash": section_hash(defaults[section])}
     write_decisions(root / DECISIONS_PATH, decisions)
-    return {"doc": name, "section": section, "decision": decision}
+    return {"decision": decision, "doc": name, "section": section}
 
 
 def write_decisions(path, decisions):

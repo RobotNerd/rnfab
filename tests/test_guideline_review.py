@@ -239,3 +239,17 @@ def test_doctor_gives_one_warning_with_the_count_and_none_once_every_section_is_
 
     _, warnings = doctor_warnings(repo, capsys)
     assert warnings == []
+
+
+def test_lists_a_missing_contents_section_like_any_other(repo, defaults):
+    (defaults / "testing.md").write_text("# Testing\n\n## Contents\n\n* Only section\n\n## Only section\n\nSame.\n")
+    (repo / DOCS_FOLDER / "testing.md").write_text("# Testing\n\n## Only section\n\nSame.\n")
+
+    assert ("testing.md", "Contents", "missing") in names(listed(repo))
+
+
+@pytest.mark.parametrize("fence", ["~~~", "````"])
+def test_lists_a_required_section_that_only_a_fenced_example_has_as_missing(repo, fence):
+    (repo / DOCS_FOLDER / "review-policy.md").write_text(f"# Review policy\n\n{fence}markdown\n## Severity\n{fence}\n")
+
+    assert ("review-policy.md", "Severity", "missing") in names(listed(repo))
