@@ -5,6 +5,7 @@ import sys
 from rnfab import (
     board,
     doctor,
+    guideline_review,
     kaneo,
     notify,
     preflight,
@@ -20,6 +21,10 @@ from rnfab import (
 COMMANDS = {
     "board": (board.main, "print the open Kaneo tasks, one line each"),
     "doctor": (doctor.main, "check a repo against what a configured repo looks like, and change nothing"),
+    "guidelines": (
+        guideline_review.main,
+        "compare the repo's guideline docs with the defaults: guidelines list, guidelines record",
+    ),
     "kaneo": (
         kaneo.main,
         "read and change Kaneo tasks by key: get, set-status, comment, label, relate, create, and more",

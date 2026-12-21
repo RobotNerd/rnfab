@@ -40,6 +40,7 @@ Tasks live in Kaneo. Specs and questions docs live in Outline. Each project's re
 |--------|--------------|
 | `rnfab/board.py` (`rnfab board`) | Prints one line per open Kaneo task, so a skill reads the board without loading every description |
 | `rnfab/doctor.py` (`rnfab doctor`) | Compares a repo with what a configured repo looks like, and prints its problems and warnings as JSON. Each check group is a module in `rnfab/doctor_checks/`, found by itself, so a group is one new file and takes a flag named for it. `rnfab/expected.py` holds the expected state |
+| `rnfab/guideline_review.py` (`rnfab guidelines`) | Lists the sections of a repo's guideline docs that are missing or different from the defaults, and records a decision about one in `.rnfab/guidelines.json`, so it comes back only when its default changes |
 | `rnfab/kaneo.py` (`rnfab kaneo`) | Reads and changes one Kaneo task by its key, with the `.env` API key, and prints JSON. It replaces the Kaneo MCP tools in skills, because the MCP sign-in expires |
 | `rnfab/notify.py` (`rnfab notify`) | Sends an ASK, DONE, or STOP notification to Discord, with Telegram as the fallback |
 | `rnfab/preflight.py` (`rnfab preflight`) | Checks that a batch can run unattended, and prints every failure: the Kaneo, Outline, and `gh` sign-ins, the check commands, manual blockers, and the open agent pull request cap |
@@ -57,6 +58,7 @@ A project using rnfab keeps everything unique to it in its own repo. The skills 
 
 * `.env`: the Kaneo and Outline API keys, the notification tokens, and the Telegram chat id, which isn't a secret. Read only by scripts. A git worktree without its own `.env` uses the main checkout's.
 * `.rnfab/config.toml`: the Kaneo project, the Outline collection, and repo settings such as the check commands.
+* `.rnfab/guidelines.json`: the decisions about each guideline section that differs from rnfab's default.
 * `AGENTS.md`: the project's rules and checks. `CLAUDE.md` imports it with `@AGENTS.md`.
 * `docs/guidelines/`: the project's guideline docs, with fixed file names.
 
