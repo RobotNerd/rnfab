@@ -2,11 +2,12 @@
 
 import sys
 
-from rnfab import setup_files
+from rnfab import setup_files, setup_services
 
 # Each module's `main` takes the arguments after the subcommand name, and returns the exit code.
 SUBCOMMANDS = {
     "files": (setup_files.main, "create or update the repo's config, ignore lines, .env.example, and .env"),
+    "services": (setup_services.main, "create the missing Kaneo project, columns, and labels, and Outline collection"),
 }
 USAGE = "usage: rnfab setup <subcommand> [arguments]"
 
