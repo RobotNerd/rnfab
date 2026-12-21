@@ -266,18 +266,14 @@ The steps are manual.
    ```
 
 8. Create `AGENTS.md` in the repo root, and a `CLAUDE.md` holding the one line `@AGENTS.md`. `AGENTS.md` holds the project's rules and its test, lint, and format commands.
-9. Add the guideline docs. `rnfab setup files` refuses to run with uncommitted changes, so
-   commit the files from the steps above on a branch of its own, then run it. It copies rnfab's
-   default of each of `commit-conventions.md`, `documentation-style.md`, `review-policy.md`,
-   `task-style.md`, and `testing.md` that `docs/guidelines/` lacks, and changes nothing else
-   in this repo:
+9. Add the guideline docs. `rnfab setup files` refuses to run with uncommitted changes, except
+   on the `rnfab-setup` branch. Switch to that branch, which keeps the files from the steps above,
+   then run it. It copies rnfab's default of each of `commit-conventions.md`,
+   `documentation-style.md`, `review-policy.md`, `task-style.md`, and `testing.md` that
+   `docs/guidelines/` lacks, and changes nothing else in this repo:
 
    ```bash
    git switch -c rnfab-setup
-   ```
-
-   ```bash
-   git add -A && git commit -m "chore: set up rnfab"
    ```
 
    ```bash

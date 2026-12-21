@@ -591,6 +591,14 @@ def test_a_longer_or_different_fence_line_inside_a_block_does_not_end_it(repo, f
     assert "`Severity`" in only_finding(doctor(repo), "problems")["detail"]
 
 
+@pytest.mark.parametrize("line", ["```foo``` bar", "````foo`bar", "```ts `x`"])
+def test_a_line_that_starts_with_backticks_but_is_a_code_span_does_not_open_a_block(repo, line):
+    path = repo / expected.GUIDELINES_FOLDER / "review-policy.md"
+    path.write_text(f"# Review policy\n\n{line}\n\n## Severity\n\ntext\n")
+
+    assert doctor(repo).returncode == 0
+
+
 def test_a_heading_after_a_closed_tilde_block_is_a_section(repo):
     path = repo / expected.GUIDELINES_FOLDER / "review-policy.md"
     path.write_text("# Review policy\n\n~~~markdown\nexample\n~~~\n\n## Severity\n\ntext\n")
