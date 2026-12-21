@@ -55,6 +55,9 @@ GUIDELINE_DOCS = ("commit-conventions.md", "documentation-style.md", "review-pol
 # The sections the skills depend on, by doc. Each is a `## ` heading.
 REQUIRED_GUIDELINE_SECTIONS = {"review-policy.md": ("Severity",), "task-style.md": ("Risk tiers", "Special tasks")}
 
+# Sections whose text is derived from the headings, so a comparison with the defaults skips them.
+DERIVED_GUIDELINE_SECTIONS = ("Contents",)
+
 # Lines .gitignore needs, so secrets and local state are never committed.
 IGNORE_LINES = (".env", ".rnfab/local/")
 

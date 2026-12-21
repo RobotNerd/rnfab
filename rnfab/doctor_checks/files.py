@@ -7,7 +7,7 @@ import subprocess
 import tomllib
 from pathlib import Path
 
-from rnfab import expected
+from rnfab import expected, guideline_review
 from rnfab.config import CONFIG_PATH, LEGACY_CONFIG_PATH, SUPPORTED_CONFIG_VERSION, lookup
 from rnfab.doctor_checks import Findings
 from rnfab.validate import split_sections
@@ -37,6 +37,7 @@ def check_files(repo_root):
     check_env_not_tracked(repo_root, findings)
     check_agents_files(repo_root, findings)
     check_guideline_sections(repo_root, findings)
+    check_guideline_review(repo_root, findings)
     return findings
 
 
@@ -248,3 +249,21 @@ def check_guideline_sections(repo_root, findings):
             else:
                 continue
             findings.problem("guideline-sections", detail, fix)
+
+
+def check_guideline_review(repo_root, findings):
+    """Warn once, with a count, when guideline sections differ from the defaults and no decision covers them."""
+    try:
+        count = len(guideline_review.unreviewed_sections(repo_root))
+    except guideline_review.ReviewError as error:
+        findings.warning(
+            "guideline-review", f"the guideline docs couldn't be compared with the defaults: {error}", "Fix it."
+        )
+        return
+    if count:
+        plural = "section is" if count == 1 else "sections are"
+        findings.warning(
+            "guideline-review",
+            f"{count} guideline {plural} missing or different from rnfab's defaults, and no decision covers it",
+            "Run `rnfab guidelines list`, then `rnfab guidelines record` for each.",
+        )

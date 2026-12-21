@@ -302,7 +302,11 @@ The guideline docs have fixed file names, so the skills can find them. `rnfab se
 copies rnfab's default of `commit-conventions.md`, `documentation-style.md`, `review-policy.md`,
 `task-style.md`, and `testing.md` into each one the repo lacks, and never changes one it has.
 The skills need a `Severity` section in `review-policy.md`, and `Risk tiers` and `Special tasks`
-sections in `task-style.md`; `rnfab doctor --files` reports a missing one. A repo may leave
+sections in `task-style.md`; `rnfab doctor --files` reports a missing one. `rnfab guidelines list`
+prints each section of those five docs that's missing or different from the default, and
+`rnfab guidelines record` saves what was decided about one, in `.rnfab/guidelines.json`, so it
+comes back only when its default changes. `rnfab doctor --files` warns with the count of the
+sections no decision covers. A repo may leave
 any other doc out:
 
 * `architecture.md`
@@ -364,6 +368,7 @@ Then ask the `draw` skill to re-render the diagram from its source.
 | `rnfab stop-notify` | Stop and StopFailure hook | Notifies with the session's state, including a usage limit and when it resets |
 | `rnfab board` | command | Prints one line per open task: key, status, title, labels, open blockers, and id |
 | `rnfab doctor` | command | Compares the repo with what a configured repo looks like, prints `ok`, `problems`, and `warnings` as JSON, and changes nothing. Each finding names the check, what's wrong, and the fix. `--files` checks only the repo's files, with no network: the config's required keys, retired settings, and unread keys, the `.gitignore` lines, `.env` not tracked, `AGENTS.md` imported by `CLAUDE.md`, and the sections the skills need in `task-style.md` and `review-policy.md`. `--kaneo` and `--outline` ask each service, with the `.env` keys, whether the project's id, slug, workspace, columns, and labels, and the collection and its `spec` folder, match the config. A service that can't be reached is one problem, and the other checks still run. `--machine` checks this machine, over the network: `gh`, the check commands' programs, Node, the command's and plugin's versions against `main`, and, for Claude Code, the plugin and its options. For Codex and OpenCode, it checks the skills link and the `kaneo` and `outline` MCP servers only when something is at the link's path, so a runtime you don't use rnfab in adds nothing. Exits 1 on a problem, and 0 on a warning alone |
+| `rnfab guidelines` | command | Compares the repo's guideline docs with rnfab's defaults, section by section, and changes no doc. `list` prints JSON with each missing or different section no decision covers: its doc, section, state, default text, and the repo's text, with missing required sections first. A section only the repo has is never listed. `record <doc> <section> <take\|merge\|keep>` saves the decision in `.rnfab/guidelines.json` with a hash of the default section, so the section comes back only when its default changes. It refuses `keep` for a missing required section, and exits 1 |
 | `rnfab kaneo` | command | Reads and changes Kaneo tasks by key, with the `.env` API key, and prints JSON: `get`, `set-status`, `comment`, `label`, `relate`, `create`, `position`, and `describe` |
 | `rnfab notify` | command | Sends an ASK, DONE, or STOP notification to Discord, with Telegram as the fallback. `--test` sends a test message to every channel |
 | `rnfab setup files` | command | Creates or updates the repo's files to what `rnfab doctor --files` expects: `.rnfab/config.toml` (moved from `.sdlc/` when needed), the `.gitignore` lines, `.env.example`, a new `.env` with empty values, the plugin's name in `.claude/settings.json`, and a default of each of five guideline docs the repo lacks, under `docs/guidelines/`. Takes the answers it can't work out, such as ids, URLs, and check commands, as JSON with `--json` or `--answers <file>`. It keeps every other line and comment, never changes an existing `.env` or guideline doc, and on a second run says `nothing to change`. `--dry-run` lists the changes and makes none. It refuses to run with uncommitted changes, unless the branch is `rnfab-setup` |
