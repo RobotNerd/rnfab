@@ -93,7 +93,7 @@ A task's `## Testing strategy` section lists automated tests first, then manual 
 ## Manual tests
 
 * **A last resort.** Write a manual test only for a behavior that no automated test or agent-run check can observe. If part of a behavior can be automated, automate that part, and keep the manual test to the rest.
-  * Good reasons: the behavior is a live skill session against the real Kaneo and Outline, a notification arriving on a real device, or a judgment only the developer can make.
+  * Good reasons: the behavior is a live agent session against the real Kaneo and Outline, a notification arriving on a real device, or a judgment only the developer can make.
   * Not a reason: the agent can run it itself. Reading CI's result, querying the tracker, or checking a file is an agent-run check, and goes under Automated.
 * **Why manual.** The Manual section opens with a **Why manual:** line for each test: the exact behavior it checks, and why that can't be checked automatically. The developer reads it while reviewing the planned tasks, and decides whether the test blocks.
 * **Deferred by default.** A manual test runs at the end of its epic, in the epic's validation task (see `task-style.md`). Its own task merges without it. Write its steps against the default branch, since it runs after the merge.

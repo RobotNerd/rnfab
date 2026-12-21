@@ -1,4 +1,4 @@
-"""The files group: compare a repo's config, .gitignore, AGENTS.md, and CLAUDE.md with the expected state.
+"""The files group: compare a repo's config, .gitignore, AGENTS.md, CLAUDE.md, and guideline docs with what's expected.
 
 Reads only the repo's files and asks git what it tracks. It makes no network request and changes nothing.
 """
@@ -10,9 +10,10 @@ from pathlib import Path
 from rnfab import expected
 from rnfab.config import CONFIG_PATH, LEGACY_CONFIG_PATH, SUPPORTED_CONFIG_VERSION, lookup
 from rnfab.doctor_checks import Findings
+from rnfab.validate import split_sections
 
 NAME = "files"
-SUMMARY = "check the repo's config, .gitignore, AGENTS.md, and CLAUDE.md, with no network"
+SUMMARY = "check the repo's config, .gitignore, AGENTS.md, CLAUDE.md, and guideline docs, with no network"
 # `git ls-files` reads the local index and answers in milliseconds. The session start hook has 30 seconds in all.
 GIT_TIMEOUT_SECONDS = 5
 # What a config folder holds besides the config: the scratch state the skills keep, which is git-ignored.
@@ -35,6 +36,7 @@ def check_files(repo_root):
     check_ignore_lines(repo_root, findings)
     check_env_not_tracked(repo_root, findings)
     check_agents_files(repo_root, findings)
+    check_guideline_sections(repo_root, findings)
     return findings
 
 
@@ -223,3 +225,26 @@ def check_agents_files(repo_root, findings):
         findings.problem(
             "claude-md", detail, f"Put the line `{expected.CLAUDE_IMPORT_LINE}` in {expected.CLAUDE_FILE}."
         )
+
+
+def check_guideline_sections(repo_root, findings):
+    """List each section the skills depend on that its guideline doc lacks, or that a missing doc would hold."""
+    for name, sections in expected.REQUIRED_GUIDELINE_SECTIONS.items():
+        path = repo_root / expected.GUIDELINES_FOLDER / name
+        shown = f"{expected.GUIDELINES_FOLDER}/{name}"
+        default = expected.DEFAULT_GUIDELINES_FOLDER / name
+        try:
+            present = split_sections(path.read_text(encoding="utf-8")) if path.is_file() else None
+        except (OSError, UnicodeDecodeError) as error:
+            findings.problem("guideline-sections", f"{shown} can't be read: {reason(error)}", "Fix the file.")
+            continue
+        for section in sections:
+            if present is None:
+                detail = f"{shown} is missing, and the skills need its `{section}` section"
+                fix = "Run `rnfab setup files`, which copies rnfab's default."
+            elif section not in present:
+                detail = f"{shown} has no `{section}` section, which the skills need"
+                fix = f"Add a `## {section}` section. rnfab's default {name} is at {default}."
+            else:
+                continue
+            findings.problem("guideline-sections", detail, fix)

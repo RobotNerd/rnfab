@@ -10,6 +10,10 @@ from pathlib import Path
 
 import pytest
 
+DEFAULT_DOCS = Path(__file__).resolve().parent.parent / "rnfab/guidelines"
+DOC_NAMES = ("commit-conventions.md", "documentation-style.md", "review-policy.md", "task-style.md", "testing.md")
+DOCS_FOLDER = "docs/guidelines"
+
 ANSWERS = {
     "kaneo": {"project_slug": "EX", "url": "https://kaneo.example.com", "workspace_id": "workspace-1"},
     "outline": {"url": "https://outline.example.com"},
@@ -149,10 +153,46 @@ def test_files_are_created_then_nothing_changes_when_a_new_repo_is_set_up_twice(
     assert (repo / ".env").read_text().splitlines()[0].endswith("=")
     assert all(line.endswith("=") for line in (repo / ".env").read_text().splitlines())
     assert git(repo, "check-ignore", ".env", check=False).returncode == 0
+    for name in DOC_NAMES:
+        assert (repo / DOCS_FOLDER / name).read_text() == (DEFAULT_DOCS / name).read_text()
     assert second.returncode == 0
     assert changes_of(second) == []
     assert json.loads(second.stdout)["message"] == "nothing to change"
     assert snapshot(repo) == after_first
+
+
+def test_the_other_four_docs_are_created_and_an_existing_one_is_untouched_when_a_repo_has_its_own_testing_doc(tmp_path):
+    own = "# Testing\n\nOur own rules.\n"
+    repo = make_repo(tmp_path, files={f"{DOCS_FOLDER}/testing.md": own})
+
+    result = setup_files(repo)
+
+    assert result.returncode == 0, result.stderr
+    created = [change["file"] for change in changes_of(result) if change["file"].startswith(DOCS_FOLDER)]
+    assert created == [f"{DOCS_FOLDER}/{name}" for name in DOC_NAMES if name != "testing.md"]
+    assert (repo / DOCS_FOLDER / "testing.md").read_text() == own
+    for name in DOC_NAMES:
+        assert (repo / DOCS_FOLDER / name).is_file()
+
+
+def test_no_doc_is_changed_when_the_docs_exist_even_if_they_differ_from_the_defaults(tmp_path):
+    docs = {f"{DOCS_FOLDER}/{name}": "" if name == "task-style.md" else f"# {name}\n" for name in DOC_NAMES}
+    repo = make_repo(tmp_path, files=docs)
+
+    result = setup_files(repo)
+
+    assert [change for change in changes_of(result) if change["file"].startswith(DOCS_FOLDER)] == []
+    for path, content in docs.items():
+        assert (repo / path).read_text() == content
+
+
+def test_no_doc_is_created_when_dry_run_is_used(tmp_path):
+    repo = make_repo(tmp_path)
+
+    result = setup_files(repo, "--dry-run")
+
+    assert len([change for change in changes_of(result) if change["file"].startswith(DOCS_FOLDER)]) == len(DOC_NAMES)
+    assert not (repo / DOCS_FOLDER).exists()
 
 
 def test_folder_is_moved_and_cleaned_when_a_repo_has_the_old_layout(tmp_path):
@@ -235,6 +275,7 @@ def test_only_the_missing_key_is_added_when_a_repo_is_partly_updated(tmp_path):
             ".env.example": "\n".join(f"{key}=" for key in ("DISCORD_WEBHOOK_URL", "KANEO_API_KEY", "OUTLINE_API_KEY"))
             + "\nTELEGRAM_BOT_TOKEN=\nTELEGRAM_CHAT_ID=\n",
             ".env": "KANEO_API_KEY=abc\n",
+            **{f"{DOCS_FOLDER}/{name}": (DEFAULT_DOCS / name).read_text() for name in DOC_NAMES},
         },
     )
 

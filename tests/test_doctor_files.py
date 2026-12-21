@@ -3,6 +3,7 @@
 import hashlib
 import json
 import os
+import shutil
 import socket
 import subprocess
 import sys
@@ -12,6 +13,7 @@ from pathlib import Path
 import pytest
 
 from rnfab import doctor as doctor_command
+from rnfab import expected
 from rnfab.doctor_checks import files
 
 CONFIG = """\
@@ -82,6 +84,7 @@ def repo(tmp_path, server):
     (path / ".env").write_text("KANEO_API_KEY=fake\n")
     (path / "AGENTS.md").write_text("# Rules\n")
     (path / "CLAUDE.md").write_text("@AGENTS.md\n")
+    shutil.copytree(expected.DEFAULT_GUIDELINES_FOLDER, path / expected.GUIDELINES_FOLDER)
     git(path, "init", "--quiet")
     git(path, "add", ".")
     return path
@@ -526,3 +529,53 @@ def test_ok_when_the_webhook_is_malformed_in_the_environment(repo):
 
     assert result.returncode == 0, result.stderr
     assert "Traceback" not in result.stderr
+
+
+def remove_section(repo, name, section):
+    """Cut a `## ` section out of a guideline doc, up to the next `## ` heading."""
+    path = repo / expected.GUIDELINES_FOLDER / name
+    text = path.read_text()
+    start = text.index(f"\n## {section}\n")
+    end = text.find("\n## ", start + 1)
+    path.write_text(text[:start] + (text[end:] if end != -1 else "\n"))
+
+
+@pytest.mark.parametrize(
+    ("name", "section"),
+    [("review-policy.md", "Severity"), ("task-style.md", "Risk tiers"), ("task-style.md", "Special tasks")],
+)
+def test_problem_names_the_doc_and_section_when_a_required_section_is_missing(repo, name, section):
+    remove_section(repo, name, section)
+
+    finding = only_finding(doctor(repo), "problems")
+
+    assert name in finding["detail"]
+    assert f"`{section}`" in finding["detail"]
+
+
+def test_one_problem_per_section_when_a_doc_is_missing(repo):
+    (repo / expected.GUIDELINES_FOLDER / "task-style.md").unlink()
+
+    report = json.loads(doctor(repo).stdout)
+
+    assert [finding["detail"].split(" is missing")[0] for finding in report["problems"]] == [
+        "docs/guidelines/task-style.md"
+    ] * 2
+    assert all(
+        "Risk tiers" in finding["detail"] or "Special tasks" in finding["detail"] for finding in report["problems"]
+    )
+
+
+def test_no_problem_when_a_doc_with_no_required_section_is_missing(repo):
+    (repo / expected.GUIDELINES_FOLDER / "testing.md").unlink()
+
+    assert doctor(repo).returncode == 0
+
+
+def test_a_heading_inside_a_code_block_is_not_a_section(repo):
+    path = repo / expected.GUIDELINES_FOLDER / "review-policy.md"
+    path.write_text("# Review policy\n\n```markdown\n## Severity\n```\n")
+
+    finding = only_finding(doctor(repo), "problems")
+
+    assert "`Severity`" in finding["detail"]

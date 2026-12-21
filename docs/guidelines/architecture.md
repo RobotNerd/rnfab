@@ -45,7 +45,7 @@ Tasks live in Kaneo. Specs and questions docs live in Outline. Each project's re
 | `rnfab/preflight.py` (`rnfab preflight`) | Checks that a batch can run unattended, and prints every failure: the Kaneo, Outline, and `gh` sign-ins, the check commands, manual blockers, and the open agent pull request cap |
 | `rnfab/reference_check.py` (`rnfab reference-check`) | Fails, in CI, when a committed file cites a tracker item |
 | `rnfab/svg_theme.py` (`rnfab svg-theme`) | Makes an exported diagram SVG follow the viewer's light or dark mode |
-| `rnfab/setup.py` (`rnfab setup`) | Dispatches to a setup job. `files` (`rnfab/setup_files.py`) creates or updates the repo's config, ignore lines, `.env.example`, `.env`, and `.claude/settings.json` from the expected state, with the answers it can't work out as JSON. `rnfab/config_edit.py` edits TOML by its lines, so every other line and comment stays |
+| `rnfab/setup.py` (`rnfab setup`) | Dispatches to a setup job. `files` (`rnfab/setup_files.py`) creates or updates the repo's config, ignore lines, `.env.example`, `.env`, and `.claude/settings.json` from the expected state, and copies the default guideline docs in `rnfab/guidelines/` that the repo lacks, with the answers it can't work out as JSON. `rnfab/config_edit.py` edits TOML by its lines, so every other line and comment stays |
 | `rnfab/status.py` (`rnfab status`) | Prints the in-progress and in-review tasks, and a count of file problems when doctor's file checks find any, for the SessionStart hook |
 | `rnfab/stop_notify.py` (`rnfab stop-notify`) | Notifies with the state a turn ended in, for the Stop hooks |
 | `rnfab/transcript.py` | Reads a session transcript: its entries, usage-limit notes, and background subagents and shell commands still running. Shared by the hooks. |
@@ -94,6 +94,7 @@ hooks/                 Claude Code plugin hooks
 mcp.json               Kaneo and Outline MCP servers for the Claude Code plugin
 pyproject.toml         the rnfab package, its dev dependencies, and tool settings
 rnfab/                 the rnfab command: one module per subcommand, config, .env loader
+rnfab/guidelines/      default guideline docs that `rnfab setup files` copies into a repo
 rnfab/backends/        notifiers and the Kaneo REST client
 skills/<name>/         SKILL.md, and the files it reads for a step
 skills/capabilities.md the capability table
