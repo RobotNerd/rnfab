@@ -168,14 +168,24 @@ def test_nothing_is_sent_when_it_is_a_dry_run(tmp_path, kaneo, outline):
     assert result.returncode == 0, result.stderr
     changes = json.loads(result.stdout)["changes"]
     assert "create the Kaneo project EX" in changes
-    assert [change for change in changes if "column" in change] == [
-        f"create the Kaneo column {slug}" for slug in expected.KANEO_COLUMNS
-    ]
+    planned = [change for change in changes if "column" in change]
+    assert len(planned) == 1
+    assert all(slug in planned[0] for slug in expected.KANEO_COLUMNS) and "delete its other default" in planned[0]
     assert len([change for change in changes if "label" in change]) == len(expected.KANEO_LABELS)
     assert "create the Outline collection ex" in changes
     assert "create the Outline spec folder" in changes
     assert kaneo.changes() == [] and outline.changes() == []
     assert (repo / ".rnfab/config.toml").read_text() == before
+
+    real = rnfab(repo, "setup", "services")
+
+    # The plan promised these columns and the cleanup of the defaults, and the real run does that.
+    assert real.returncode == 0, real.stderr
+    project = next(iter(kaneo.projects.values()))
+    assert kaneo.ordered(project["id"]) == list(expected.KANEO_COLUMNS)
+    assert [change for change in json.loads(real.stdout)["changes"] if "column" in change] == [
+        "delete the default Kaneo column backlog"
+    ]
 
 
 def test_it_stops_and_names_the_id_when_the_config_has_a_project_the_service_lacks(tmp_path, kaneo, outline):
@@ -207,3 +217,37 @@ def test_it_stops_when_a_new_project_has_no_workspace(tmp_path, kaneo, outline):
     assert result.returncode == 1
     assert "kaneo.workspace_id" in result.stderr
     assert kaneo.changes() == []
+
+
+def test_it_stops_when_the_configured_workspace_is_not_the_projects(tmp_path, kaneo, outline):
+    project = kaneo.add_project("EX", expected.KANEO_COLUMNS)
+    repo = make_repo(tmp_path, kaneo, outline, project_id=project["id"], workspace_id="workspace-gone")
+
+    result = rnfab(repo, "setup", "services")
+
+    assert result.returncode == 1
+    assert "workspace-gone" in result.stderr
+    assert kaneo.changes() == [] and outline.changes() == []
+    assert 'workspace_id = "workspace-gone"' in (repo / ".rnfab/config.toml").read_text()
+
+
+def test_it_stops_when_the_workspace_to_search_for_the_project_does_not_exist(tmp_path, kaneo, outline):
+    repo = make_repo(tmp_path, kaneo, outline, workspace_id="workspace-gone")
+
+    result = rnfab(repo, "setup", "services")
+
+    assert result.returncode == 1
+    assert "workspace-gone" in result.stderr
+    assert kaneo.changes() == [] and outline.changes() == []
+
+
+def test_an_unrelated_toml_date_is_kept_when_setup_saves_the_ids(tmp_path, kaneo, outline):
+    repo = make_repo(tmp_path, kaneo, outline)
+    path = repo / ".rnfab/config.toml"
+    path.write_text(path.read_text().replace("config_version = 1\n", "config_version = 1\nlast_update = 2026-01-01\n"))
+
+    result = rnfab(repo, "setup", "services")
+
+    assert result.returncode == 0, result.stderr
+    assert "last_update = 2026-01-01\n" in path.read_text()
+    assert config_of(repo)["kaneo"]["project_id"] == next(iter(kaneo.projects))

@@ -4,6 +4,7 @@ import json
 import re
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlsplit
 
 KANEO_KEY = "fake-kaneo-key-7f3a"
 OUTLINE_KEY = "fake-outline-key-9c1d"
@@ -20,6 +21,8 @@ class FakeServer:
     def __init__(self, key):
         self.key = key
         self.requests = []
+        # The query of the request being answered.
+        self.query = {}
         # A (method, path) that answers 500 once, then works.
         self.fail_once = None
         fake = self
@@ -28,7 +31,8 @@ class FakeServer:
             def handle_request(self, method):
                 length = int(self.headers.get("Content-Length") or 0)
                 body = json.loads(self.rfile.read(length)) if length else None
-                path = self.path.split("?")[0]
+                path = urlsplit(self.path).path
+                fake.query = parse_qs(urlsplit(self.path).query)
                 fake.requests.append((method, path))
                 if self.headers["Authorization"] != f"Bearer {fake.key}":
                     return self.reply(401, {"message": "unauthorized"})
@@ -83,6 +87,7 @@ class FakeKaneo(FakeServer):
     def __init__(self, projects=(), labels=()):
         super().__init__(KANEO_KEY)
         self.projects = {project["id"]: project for project in projects}
+        self.workspaces = {WORKSPACE_ID}
         self.columns = {}
         self.labels = [{"id": f"label-{name}", "name": name, "taskId": None} for name in labels]
         self.created_projects = 0
@@ -108,6 +113,8 @@ class FakeKaneo(FakeServer):
             project = self.projects.get(match[1])
             return (200, project) if project else (400, {"message": "not found"})
         if method == "GET" and path == "/api/project":
+            if self.query.get("workspaceId", [""])[0] not in self.workspaces:
+                return 400, {"message": "workspace not found"}
             return 200, list(self.projects.values())
         if method == "POST" and path == "/api/project":
             self.created_projects += 1

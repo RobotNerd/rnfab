@@ -7,6 +7,7 @@ with the reason on stderr.
 """
 
 import argparse
+import copy
 import json
 import sys
 
@@ -72,7 +73,7 @@ class ConfigFile:
         if lookup(config, f"{table}.{key}" if table else key) == value:
             return
         lines, ending = split_lines(text)
-        expected_config = json.loads(json.dumps(config))
+        expected_config = copy.deepcopy(config)
         (expected_config.setdefault(table, {}) if table else expected_config)[key] = value
         new_text = join_lines(set_string_values(lines, config, [(table, key, value)]), ending)
         verify(new_text, expected_config, CONFIG_PATH)
@@ -167,18 +168,31 @@ def find_project(kaneo, settings):
     project_id, workspace_id = settings["kaneo.project_id"], settings["kaneo.workspace_id"]
     if project_id:
         try:
-            return kaneo.get_project(project_id)
+            project = kaneo.get_project(project_id)
         except RestError as error:
             if error.status not in KANEO_NOT_FOUND_STATUSES:
                 raise
             raise SetupError(
                 f"Kaneo has no project with the id {project_id} (kaneo.project_id), so nothing was created"
             ) from None
+        if workspace_id and project["workspaceId"] != workspace_id:
+            raise SetupError(
+                f"the Kaneo project {project_id} is in the workspace {project['workspaceId']}, not {workspace_id} "
+                "(kaneo.workspace_id), so nothing was created"
+            )
+        return project
     if not workspace_id:
         raise SetupError(
             "kaneo.workspace_id isn't set, so setup can't find or create the project. Set it in the config."
         )
-    projects = kaneo.list_projects(workspace_id)
+    try:
+        projects = kaneo.list_projects(workspace_id)
+    except RestError as error:
+        if error.status not in KANEO_NOT_FOUND_STATUSES:
+            raise
+        raise SetupError(
+            f"Kaneo has no workspace with the id {workspace_id} (kaneo.workspace_id), so nothing was created"
+        ) from None
     return next((project for project in projects if project["slug"] == settings["kaneo.project_slug"]), None)
 
 
@@ -204,9 +218,14 @@ def column_name(slug):
 def ensure_columns(kaneo, run, project_id, is_new_project):
     required = expected.KANEO_COLUMNS
     if run.dry_run and is_new_project:
-        columns = []
-    else:
-        columns = sorted(kaneo.list_columns(project_id), key=lambda column: column["position"])
+        # The project's default columns can't be read before it exists, so the plan names the end state: Kaneo's
+        # defaults that setup needs are kept, the missing ones are created, and the unused ones are deleted.
+        run.make(
+            f"give the new Kaneo project the columns {', '.join(required)}, and delete its other default columns",
+            lambda: None,
+        )
+        return
+    columns = sorted(kaneo.list_columns(project_id), key=lambda column: column["position"])
     if is_new_project and columns:
         # Kaneo gives a new project default columns. It has no tasks yet, so the unused ones are safe to delete.
         for column in [column for column in columns if column["slug"] not in required]:
