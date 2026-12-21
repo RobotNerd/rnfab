@@ -43,6 +43,10 @@ SETTINGS_FILE = ".claude/settings.json"
 PATH_KEYS = ("throwaway_test_dir",)
 # A key a person answers: every required key but the version, which is the same for everyone.
 ANSWER_KEYS = tuple(key for key in expected.REQUIRED_KEYS if key != "config_version")
+# A file in the scratch folder, which the ignore rules must cover.
+SCRATCH_PROBE = f"{FOLDER}/local/probe"
+# Required keys whose value isn't text.
+NON_TEXT_KEYS = ("config_version",)
 
 
 class SetupError(Exception):
@@ -200,8 +204,14 @@ def relative(root, path):
 
 def plan_move(root):
     old, new = root / LEGACY_FOLDER, root / FOLDER
-    if not old.is_dir():
+    if not old.is_dir() and not old.is_symlink():
         return []
+    for folder in (old, new):
+        if folder.is_symlink():
+            raise SetupError(
+                f"{relative(root, folder)} is a link, so nothing was changed. "
+                "Setup won't move files through it, since it may lead outside the repo. Make it a real folder."
+            )
     moves, folders = [], [old]
     if new.exists():
         collect_moves(root, old, new, moves, folders)
@@ -258,9 +268,14 @@ def plan_config(root, answers):
 
 
 def migrate_path(value):
-    """Return the path with a leading old config folder changed to the new one. A similar name elsewhere stays."""
-    if value == LEGACY_FOLDER or value.startswith(f"{LEGACY_FOLDER}/"):
-        return FOLDER + value[len(LEGACY_FOLDER) :]
+    """Return the path with a leading old config folder changed to the new one. A similar name elsewhere stays.
+
+    A leading `./` is the same path, and stays.
+    """
+    prefix = "./" if value.startswith("./") else ""
+    rest = value[len(prefix) :]
+    if rest == LEGACY_FOLDER or rest.startswith(f"{LEGACY_FOLDER}/"):
+        return prefix + FOLDER + rest[len(LEGACY_FOLDER) :]
     return value
 
 
@@ -314,9 +329,12 @@ def missing_keys(config, answers):
     Raises naming each answer it needs. An empty answer counts as none, except for a key that may be empty.
     """
     slug = answers.get("kaneo.project_slug") or lookup(config, "kaneo.project_slug")
-    updates, missing = [], []
+    updates, missing, malformed = [], [], []
     for dotted in expected.REQUIRED_KEYS:
         current = lookup(config, dotted)
+        if current is not None and dotted not in NON_TEXT_KEYS and not isinstance(current, str):
+            malformed.append(dotted)
+            continue
         may_be_empty = dotted in expected.EMPTY_ALLOWED_KEYS or dotted in expected.IDS_SET_BY_SERVICES
         answer = answers.get(dotted)
         if current is not None:
@@ -341,6 +359,8 @@ def missing_keys(config, answers):
             continue
         table, _, key = dotted.rpartition(".")
         updates.append((table, key, value, current is not None))
+    if malformed:
+        raise SetupError(f"{', '.join(malformed)} in {CONFIG_PATH} must be text, so nothing was changed. Fix it.")
     if missing:
         raise SetupError(
             f"the answers lack {', '.join(missing)}, which {CONFIG_PATH} needs, and an empty answer doesn't count. "
@@ -351,6 +371,11 @@ def missing_keys(config, answers):
 
 def edit_gitignore(root):
     """Return the .gitignore's new text and what changed."""
+    if (root / ".gitignore").is_symlink():
+        raise SetupError(
+            ".gitignore is a link, so nothing was changed. Git doesn't read the rules of a linked .gitignore. "
+            "Make it a regular file."
+        )
     text = read_text(root / ".gitignore")
     lines, ending = split_lines(text or "")
     present = {line.strip() for line in lines}
@@ -456,7 +481,9 @@ def plan_guidelines(root):
 
 
 def check_env_ignored(root):
-    """Raise unless git would ignore .env once the planned .gitignore is in place."""
+    """Raise unless .env is untracked, and git would ignore it and the scratch folder with the planned .gitignore."""
+    if is_tracked(root, root / ".env"):
+        raise SetupError(".env is tracked by git, so nothing was changed. Untrack it with git rm --cached .env.")
     new_text, _ = edit_gitignore(root)
     exclude = run_git(root, "rev-parse", "--git-path", "info/exclude").stdout.strip()
     exclude_path = root / exclude
@@ -467,9 +494,11 @@ def check_env_ignored(root):
         (trial / ".gitignore").write_bytes(new_text.encode("utf-8"))
         if exclude and exclude_path.is_file():
             shutil.copyfile(exclude_path, trial / ".git/info/exclude")
-        ignored = run_git(trial, "check-ignore", "-q", "--", ".env").returncode
-    if ignored != 0:
-        raise SetupError("git wouldn't ignore .env, so nothing was changed. Check .gitignore for a line like !.env.")
+        for name, probe in ((".env", ".env"), (f"{FOLDER}/local/", SCRATCH_PROBE)):
+            if run_git(trial, "check-ignore", "-q", "--", probe).returncode != 0:
+                raise SetupError(
+                    f"git wouldn't ignore {name}, so nothing was changed. Check .gitignore for a line like !{name}."
+                )
 
 
 def plan_env(root):
