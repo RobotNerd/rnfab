@@ -4,6 +4,8 @@ Kaneo columns and labels and the Outline folder it needs.
 `rnfab doctor` compares a repo with this. Each key listed here is read by code or by a skill.
 """
 
+from pathlib import Path
+
 AGENTS_FILE = "AGENTS.md"
 CLAUDE_FILE = "CLAUDE.md"
 CLAUDE_IMPORT_LINE = "@AGENTS.md"
@@ -45,6 +47,13 @@ SHIPPED_SKILLS = ("draw", "groom", "plan", "work")
 CODEX_SKILLS_LINK = ".agents/skills/rnfab"
 OPENCODE_SKILLS_LINK = ".config/opencode/skills/rnfab"
 SKILLS_CLONE = ".local/share/rnfab"
+
+# Where a repo keeps its guideline docs, and the defaults `rnfab setup files` copies in for the ones it lacks.
+GUIDELINES_FOLDER = "docs/guidelines"
+DEFAULT_GUIDELINES_FOLDER = Path(__file__).parent / "guidelines"
+GUIDELINE_DOCS = ("commit-conventions.md", "documentation-style.md", "review-policy.md", "task-style.md", "testing.md")
+# The sections the skills depend on, by doc. Each is a `## ` heading.
+REQUIRED_GUIDELINE_SECTIONS = {"review-policy.md": ("Severity",), "task-style.md": ("Risk tiers", "Special tasks")}
 
 # Lines .gitignore needs, so secrets and local state are never committed.
 IGNORE_LINES = (".env", ".rnfab/local/")

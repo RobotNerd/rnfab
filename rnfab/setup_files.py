@@ -188,6 +188,7 @@ def plan(root, answers):
     changes.extend(plan_gitignore(root))
     changes.extend(plan_env_example(root))
     changes.extend(plan_settings(root))
+    changes.extend(plan_guidelines(root))
     changes.extend(plan_env(root))
     return changes, notes_for(root)
 
@@ -412,6 +413,23 @@ def plan_settings(root):
             raise SetupError(f"the edit would leave {SETTINGS_FILE} unreadable: {error}") from None
     what = f"replace {expected.OLD_PLUGIN_TOOL_PREFIX} with {expected.PLUGIN_TOOL_PREFIX} in {SETTINGS_FILE}"
     return [Change(SETTINGS_FILE, what, lambda: write_text(path, new_text))]
+
+
+def plan_guidelines(root):
+    """Plan a copy of each default guideline doc the repo lacks. A doc the repo has is never changed."""
+    changes = []
+    for name in expected.GUIDELINE_DOCS:
+        path = root / expected.GUIDELINES_FOLDER / name
+        if path.exists() or path.is_symlink():
+            continue
+        default = read_text(expected.DEFAULT_GUIDELINES_FOLDER / name)
+        if default is None:
+            raise SetupError(f"rnfab's default {name} is missing, so the install is broken. Reinstall rnfab.")
+        file = relative(root, path)
+        changes.append(
+            Change(file, f"create {file} from rnfab's default", lambda path=path, text=default: write_text(path, text))
+        )
+    return changes
 
 
 def plan_env(root):
