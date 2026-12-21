@@ -1,6 +1,7 @@
 """`rnfab setup services`: the Kaneo project, columns, and labels, and the Outline collection, created when missing."""
 
 import json
+import os
 import subprocess
 import sys
 import tomllib
@@ -63,9 +64,28 @@ def make_repo(tmp_path, kaneo, outline, project_id="", workspace_id=WORKSPACE_ID
     return repo
 
 
+CREDENTIAL_WORDS = ("KEY", "PASSWORD", "SECRET", "TOKEN", "WEBHOOK")
+
+
+def fake_environment():
+    """The environment with the fake keys, and none of the developer's credentials, which would override them."""
+    environment = {
+        name: value for name, value in os.environ.items() if not any(word in name.upper() for word in CREDENTIAL_WORDS)
+    }
+    return {**environment, "KANEO_API_KEY": KANEO_KEY, "OUTLINE_API_KEY": OUTLINE_KEY}
+
+
 def rnfab(repo, *arguments):
     command = [sys.executable, "-m", "rnfab", *arguments]
-    return subprocess.run(command, capture_output=True, check=False, cwd=repo, stdin=subprocess.DEVNULL, text=True)
+    return subprocess.run(
+        command,
+        capture_output=True,
+        check=False,
+        cwd=repo,
+        env=fake_environment(),
+        stdin=subprocess.DEVNULL,
+        text=True,
+    )
 
 
 def config_of(repo):
@@ -292,3 +312,63 @@ def test_it_stops_and_names_the_key_when_a_setting_is_not_a_string(tmp_path, kan
     assert key in result.stderr and "must be a string" in result.stderr
     assert kaneo.requests == [] and outline.requests == []
     assert path.read_text() == before
+
+
+def test_it_stops_before_any_change_when_an_id_cannot_be_saved_in_a_dotted_key_config(tmp_path, kaneo, outline):
+    repo = make_repo(tmp_path, kaneo, outline)
+    path = repo / ".rnfab/config.toml"
+    path.write_text(
+        f"""\
+config_version = 1
+kaneo.project_id = ""
+kaneo.project_slug = "EX"
+kaneo.url = "{kaneo.url}"
+kaneo.workspace_id = "{WORKSPACE_ID}"
+outline.collection_id = ""
+outline.url = "{outline.url}"
+"""
+    )
+    before = path.read_text()
+
+    dry = rnfab(repo, "setup", "services", "--dry-run")
+    real = rnfab(repo, "setup", "services")
+
+    for result in (dry, real):
+        assert result.returncode == 1
+        assert "kaneo.project_id" in result.stderr
+    assert kaneo.changes() == [] and outline.changes() == []
+    assert path.read_text() == before
+
+
+@pytest.mark.parametrize("key", ["kaneo.project_slug", "kaneo.url", "outline.url", "kaneo.workspace_id"])
+def test_it_stops_and_names_the_key_when_a_setting_is_blank(tmp_path, kaneo, outline, key):
+    repo = make_repo(tmp_path, kaneo, outline)
+    path = repo / ".rnfab/config.toml"
+    name = key.split(".")[1]
+    text = path.read_text()
+    value = {"kaneo.project_slug": "EX", "kaneo.url": kaneo.url, "outline.url": outline.url}.get(key, WORKSPACE_ID)
+    old = f'{name} = "{value}"'
+    assert text.count(old) == 1
+    path.write_text(text.replace(old, f'{name} = "  "'))
+    before = path.read_text()
+
+    result = rnfab(repo, "setup", "services")
+
+    assert result.returncode == 1
+    assert key in result.stderr and "blank" in result.stderr
+    assert kaneo.requests == [] and outline.requests == []
+    assert path.read_text() == before
+
+
+def test_the_developers_exported_keys_do_not_reach_the_services(tmp_path, kaneo, outline, monkeypatch):
+    monkeypatch.setenv("KANEO_API_KEY", "real-kaneo-key")
+    monkeypatch.setenv("OUTLINE_API_KEY", "real-outline-key")
+    monkeypatch.setenv("DISCORD_WEBHOOK_URL", "https://real.invalid")
+    repo = make_repo(tmp_path, kaneo, outline)
+
+    result = rnfab(repo, "setup", "services")
+
+    assert result.returncode == 0, result.stderr
+    environment = fake_environment()
+    assert "DISCORD_WEBHOOK_URL" not in environment
+    assert environment["KANEO_API_KEY"] == KANEO_KEY and environment["OUTLINE_API_KEY"] == OUTLINE_KEY

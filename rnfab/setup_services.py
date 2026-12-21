@@ -69,16 +69,35 @@ class ConfigFile:
         text = read_text(self.path)
         if text is None:
             raise SetupError(f"{CONFIG_PATH} doesn't exist; run `rnfab setup files` first")
-        config = parse(text, CONFIG_PATH)
-        if lookup(config, f"{table}.{key}" if table else key) == value:
-            return
-        lines, ending = split_lines(text)
-        expected_config = copy.deepcopy(config)
-        (expected_config.setdefault(table, {}) if table else expected_config)[key] = value
-        new_text = join_lines(set_string_values(lines, config, [(table, key, value)]), ending)
-        verify(new_text, expected_config, CONFIG_PATH)
-        if not self.dry_run:
+        new_text = edited_text(text, table, key, value)
+        if new_text is not None and not self.dry_run:
             write_text(self.path, new_text)
+
+
+def edited_text(text, table, key, value):
+    """Return the config text with a key set to the value, or None when it already has it."""
+    config = parse(text, CONFIG_PATH)
+    if lookup(config, f"{table}.{key}" if table else key) == value:
+        return None
+    lines, ending = split_lines(text)
+    expected_config = copy.deepcopy(config)
+    (expected_config.setdefault(table, {}) if table else expected_config)[key] = value
+    new_text = join_lines(set_string_values(lines, config, [(table, key, value)]), ending)
+    verify(new_text, expected_config, CONFIG_PATH)
+    return new_text
+
+
+def check_ids_can_be_saved(text, settings):
+    """Raise, before any change, if an id the run may write can't be written to the config."""
+    for table, key in (("kaneo", "project_id"), ("kaneo", "workspace_id"), ("outline", "collection_id")):
+        if settings[f"{table}.{key}"]:
+            continue
+        try:
+            text = edited_text(text, table, key, "rnfab-preflight-id") or text
+        except ConfigEditError as error:
+            raise SetupError(
+                f"{table}.{key} can't be saved in {CONFIG_PATH} ({error}), so nothing was created"
+            ) from None
 
 
 def main(argv=None, start=None):
@@ -124,6 +143,7 @@ def execute(root, arguments, run):
         raise SetupError(f"{CONFIG_PATH} doesn't exist; run `rnfab setup files` first")
     config = parse(text, CONFIG_PATH)
     settings = read_settings(config)
+    check_ids_can_be_saved(text, settings)
     env_path = find_env_path(root)
     secrets = load_env(env_path)
     kaneo = KaneoApi(settings["kaneo.url"], require_secret(secrets, "KANEO_API_KEY", env_path))
@@ -165,6 +185,9 @@ def read_settings(config):
         settings[key] = string_setting(config, key)
     for key in ("outline.collection_id", "outline.url"):
         settings[key] = string_setting(config, key)
+    blank = [key for key, value in settings.items() if value and not value.strip()]
+    if blank:
+        raise SetupError(f"{', '.join(blank)} in {CONFIG_PATH} is blank, so nothing was created")
     missing = [key for key in ("kaneo.project_slug", "kaneo.url", "outline.url") if not settings[key]]
     if missing:
         raise SetupError(f"{', '.join(missing)} isn't set in {CONFIG_PATH}")
