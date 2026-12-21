@@ -141,13 +141,14 @@ def section_errors(description, required):
     return [f"missing-section: {name}" for name in required if name not in present]
 
 
-FENCE_OPENING = re.compile(r"^ {0,3}(`{3,}|~{3,})")
+FENCE_OPENING = re.compile(r"^ {0,3}(`{3,}(?=[^`]*$)|~{3,})")
 
 
 def split_sections(markdown):
     """Map each top-level `## ` heading to its text, skipping headings inside code blocks.
 
-    A fence opens with three or more backticks or tildes. It closes with the same character, at least
+    A fence opens with three or more backticks or tildes; a backtick fence's info string can't hold a
+    backtick, so a line like ```foo``` is an inline code span. It closes with the same character, at least
     as many times, and nothing else on the line (CommonMark).
     """
     sections, current, fence = {}, None, None
