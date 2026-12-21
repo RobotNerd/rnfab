@@ -10,7 +10,7 @@ import tomllib
 
 HEADER_PATTERN = re.compile(r"^\s*(\[\[?)\s*([^\[\]]+?)\s*\]\]?\s*(#.*)?$")
 KEY_PATTERN = re.compile(r"""^\s*([A-Za-z0-9_-]+|"[^"]*"|'[^']*')\s*=""")
-STRING_VALUE_PATTERN = re.compile(r"""^(\s*[^=]+=\s*)(?:"(?:[^"\\]|\\.)*"|'[^']*')""")
+STRING_VALUE_PATTERN = re.compile(r"""^(\s*[^=]+=\s*)("(?:[^"\\]|\\.)*"|'[^']*')""")
 
 
 class ConfigEditError(Exception):
@@ -24,13 +24,33 @@ def parse(text, name):
         raise ConfigEditError(f"{name} isn't valid TOML: {error}") from None
 
 
+class LineEnding(str):
+    """A line ending, which also records whether the text it came from ended with one."""
+
+    final_newline = True
+
+    def __new__(cls, newline, final_newline=True):
+        ending = super().__new__(cls, newline)
+        ending.final_newline = final_newline
+        return ending
+
+
 def split_lines(text):
-    """Return the lines and the line ending the text uses."""
-    return text.splitlines(), "\r\n" if "\r\n" in text else "\n"
+    """Return the lines and the line ending the text uses, which `join_lines` puts back exactly."""
+    ending = "\r\n" if "\r\n" in text else "\n"
+    if not text:
+        return [], LineEnding(ending)
+    final_newline = text.endswith("\n")
+    lines = re.split(r"\r?\n", text)
+    if final_newline:
+        lines.pop()
+    return lines, LineEnding(ending, final_newline)
 
 
 def join_lines(lines, ending):
-    return ending.join(lines) + ending if lines else ""
+    if not lines:
+        return ""
+    return ending.join(lines) + (ending if getattr(ending, "final_newline", True) else "")
 
 
 def header_name(line):
@@ -141,12 +161,15 @@ def replace_string_value(line, key, value):
 
 
 def replace_in_key_line(lines, key, old, new):
-    """Return the lines with `old` replaced by `new` on the line of a top-level key."""
+    """Return the lines with `old` replaced by `new` in the string value of a top-level key. A comment stays."""
     start, end = body_range(lines, None)
     for index in range(start, end):
         match = KEY_PATTERN.match(lines[index])
         if match and match.group(1).strip("\"'") == key:
-            return [*lines[:index], lines[index].replace(old, new), *lines[index + 1 :]]
+            changed = STRING_VALUE_PATTERN.sub(
+                lambda value: value.group(1) + value.group(2).replace(old, new), lines[index], count=1
+            )
+            return [*lines[:index], changed, *lines[index + 1 :]]
     raise ConfigEditError(f"can't find {key} to update it")
 
 

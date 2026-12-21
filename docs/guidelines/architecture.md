@@ -38,6 +38,7 @@ Tasks live in Kaneo. Specs and questions docs live in Outline. Each project's re
 
 | Module | What it does |
 |--------|--------------|
+| `rnfab/atomic_write.py` | Writes a file whole, through a new file in the same folder, so a failure leaves the old content. Shared by `rnfab setup files` and `rnfab guidelines` |
 | `rnfab/board.py` (`rnfab board`) | Prints one line per open Kaneo task, so a skill reads the board without loading every description |
 | `rnfab/doctor.py` (`rnfab doctor`) | Compares a repo with what a configured repo looks like, and prints its problems and warnings as JSON. Each check group is a module in `rnfab/doctor_checks/`, found by itself, so a group is one new file and takes a flag named for it. `rnfab/expected.py` holds the expected state |
 | `rnfab/guideline_review.py` (`rnfab guidelines`) | Lists the sections of a repo's guideline docs that are missing or different from the defaults, and records a decision about one in `.rnfab/guidelines.json`, so it comes back only when its default changes |
@@ -45,10 +46,10 @@ Tasks live in Kaneo. Specs and questions docs live in Outline. Each project's re
 | `rnfab/notify.py` (`rnfab notify`) | Sends an ASK, DONE, or STOP notification to Discord, with Telegram as the fallback |
 | `rnfab/preflight.py` (`rnfab preflight`) | Checks that a batch can run unattended, and prints every failure: the Kaneo, Outline, and `gh` sign-ins, the check commands, manual blockers, and the open agent pull request cap |
 | `rnfab/reference_check.py` (`rnfab reference-check`) | Fails, in CI, when a committed file cites a tracker item |
-| `rnfab/svg_theme.py` (`rnfab svg-theme`) | Makes an exported diagram SVG follow the viewer's light or dark mode |
 | `rnfab/setup.py` (`rnfab setup`) | Dispatches to a setup job. `files` (`rnfab/setup_files.py`) creates or updates the repo's config, ignore lines, `.env.example`, `.env`, and `.claude/settings.json` from the expected state, and copies the default guideline docs in `rnfab/guidelines/` that the repo lacks, with the answers it can't work out as JSON. `rnfab/config_edit.py` edits TOML by its lines, so every other line and comment stays. `services` (`rnfab/setup_services.py`) creates the Kaneo project, columns, and labels and the Outline collection and `spec` folder that the repo lacks, and writes their ids to the config |
 | `rnfab/status.py` (`rnfab status`) | Prints the in-progress and in-review tasks, and a count of file problems when doctor's file checks find any, for the SessionStart hook |
 | `rnfab/stop_notify.py` (`rnfab stop-notify`) | Notifies with the state a turn ended in, for the Stop hooks |
+| `rnfab/svg_theme.py` (`rnfab svg-theme`) | Makes an exported diagram SVG follow the viewer's light or dark mode |
 | `rnfab/transcript.py` | Reads a session transcript: its entries, usage-limit notes, and background subagents and shell commands still running. Shared by the hooks. |
 | `rnfab/validate.py` (`rnfab validate`) | Checks task drafts against the task format |
 
