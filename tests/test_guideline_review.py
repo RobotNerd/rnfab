@@ -152,7 +152,7 @@ def test_saves_the_decision_with_a_hash_of_the_default_section(repo):
     code, out, _ = run_in(repo, "record", "review-policy.md", "Checks", "merge")
 
     assert code == 0
-    assert json.loads(out) == {"doc": "review-policy.md", "section": "Checks", "decision": "merge"}
+    assert json.loads(out) == {"decision": "merge", "doc": "review-policy.md", "section": "Checks"}
     saved = json.loads(decisions_file(repo).read_text())["review-policy.md"]["Checks"]
     assert saved["decision"] == "merge"
     assert len(saved["default_hash"]) == 64
