@@ -30,3 +30,18 @@ def write_file_atomically(path, data, mode=None):
         with contextlib.suppress(FileNotFoundError):
             os.unlink(name)
         raise
+
+
+def create_file_exclusively(path, data, mode):
+    """Create the file whole with `data`. Anything already at the path, even a dangling link, raises FileExistsError."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    descriptor, name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
+    try:
+        with os.fdopen(descriptor, "wb") as handle:
+            handle.write(data)
+        os.chmod(name, mode)
+        # A hard link, unlike a rename, never replaces what is at the path.
+        os.link(name, path)
+    finally:
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(name)

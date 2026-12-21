@@ -7,6 +7,7 @@ the result and compares it with what the edit should have produced.
 import json
 import re
 import tomllib
+from collections import Counter
 
 HEADER_PATTERN = re.compile(r"^\s*(\[\[?)\s*([^\[\]]+?)\s*\]\]?\s*(#.*)?$")
 KEY_PATTERN = re.compile(r"""^\s*([A-Za-z0-9_-]+|"[^"]*"|'[^']*')\s*=""")
@@ -24,8 +25,19 @@ def parse(text, name):
         raise ConfigEditError(f"{name} isn't valid TOML: {error}") from None
 
 
+class Line(str):
+    """A line without its terminator, which also records the terminator it had, or None when it had none."""
+
+    ending = None
+
+    def __new__(cls, text, ending=None):
+        line = super().__new__(cls, text)
+        line.ending = ending
+        return line
+
+
 class LineEnding(str):
-    """A line ending, which also records whether the text it came from ended with one."""
+    """The terminator new lines get, which also records whether the text it came from ended with one."""
 
     final_newline = True
 
@@ -36,21 +48,39 @@ class LineEnding(str):
 
 
 def split_lines(text):
-    """Return the lines and the line ending the text uses, which `join_lines` puts back exactly."""
-    ending = "\r\n" if "\r\n" in text else "\n"
+    """Return the lines and the terminator new lines get, which `join_lines` puts back with each line's own.
+
+    Every line keeps its own terminator. The most common one, or the first when they tie, is for new lines.
+    """
     if not text:
-        return [], LineEnding(ending)
+        return [], LineEnding("\n")
+    parts = re.split(r"(\r?\n)", text)
+    contents, terminators = parts[0::2], parts[1::2]
     final_newline = text.endswith("\n")
-    lines = re.split(r"\r?\n", text)
     if final_newline:
-        lines.pop()
-    return lines, LineEnding(ending, final_newline)
+        contents.pop()
+    lines = [
+        Line(content, terminators[index] if index < len(terminators) else None)
+        for index, content in enumerate(contents)
+    ]
+    dominant = Counter(terminators).most_common(1)[0][0] if terminators else "\n"
+    return lines, LineEnding(dominant, final_newline)
 
 
 def join_lines(lines, ending):
-    if not lines:
-        return ""
-    return ending.join(lines) + (ending if getattr(ending, "final_newline", True) else "")
+    final_newline = getattr(ending, "final_newline", True)
+    pieces = []
+    for index, line in enumerate(lines):
+        terminator = getattr(line, "ending", None) or ending
+        if index == len(lines) - 1 and not final_newline:
+            terminator = ""
+        pieces.append(f"{line}{terminator}")
+    return "".join(pieces)
+
+
+def keep_ending(line, text):
+    """Return `text` as a line that ends the way `line` did."""
+    return Line(text, getattr(line, "ending", None))
 
 
 def header_name(line):
@@ -96,9 +126,15 @@ def insertion_point(lines, start, end):
     return point
 
 
+def toml_string(value):
+    """Return the text as a TOML basic string. JSON's escapes are TOML's, except that TOML also needs DEL escaped."""
+    if any("\ud800" <= character <= "\udfff" for character in value):
+        raise ConfigEditError("a value has a character that TOML can't hold, so it wasn't written")
+    return json.dumps(value, ensure_ascii=False).replace("\x7f", "\\u007f")
+
+
 def format_value(value):
-    # A JSON string is a valid TOML basic string.
-    return str(value) if isinstance(value, int) else json.dumps(value)
+    return str(value) if isinstance(value, int) else toml_string(value)
 
 
 def add_keys(lines, config, additions):
@@ -146,7 +182,8 @@ def set_string_values(lines, config, updates):
         for index in range(start, end):
             match = KEY_PATTERN.match(lines[index])
             if match and match.group(1).strip("\"'") == key:
-                lines = [*lines[:index], replace_string_value(lines[index], key, value), *lines[index + 1 :]]
+                changed = replace_string_value(lines[index], key, value)
+                lines = [*lines[:index], keep_ending(lines[index], changed), *lines[index + 1 :]]
                 break
         else:
             raise ConfigEditError(f"can't find {key} to update it")
@@ -154,22 +191,33 @@ def set_string_values(lines, config, updates):
 
 
 def replace_string_value(line, key, value):
-    changed = STRING_VALUE_PATTERN.sub(lambda match: match.group(1) + json.dumps(value), line, count=1)
-    if changed == line and json.dumps(value) not in line:
+    text = toml_string(value)
+    changed = STRING_VALUE_PATTERN.sub(lambda match: match.group(1) + text, line, count=1)
+    if changed == line and text not in line:
         raise ConfigEditError(f"can't change {key}, whose value isn't written as text")
     return changed
 
 
-def replace_in_key_line(lines, key, old, new):
-    """Return the lines with `old` replaced by `new` in the string value of a top-level key. A comment stays."""
+def replace_leading_path(lines, key, old, new):
+    """Return the lines with the leading path component `old` of a top-level key's string value changed to `new`.
+
+    Only the first component changes: `old/x` becomes `new/x`, and `my.old/x` stays. A comment stays.
+    """
     start, end = body_range(lines, None)
     for index in range(start, end):
         match = KEY_PATTERN.match(lines[index])
         if match and match.group(1).strip("\"'") == key:
-            changed = STRING_VALUE_PATTERN.sub(
-                lambda value: value.group(1) + value.group(2).replace(old, new), lines[index], count=1
-            )
-            return [*lines[:index], changed, *lines[index + 1 :]]
+
+            def move(value):
+                quote, inner = value.group(2)[0], value.group(2)[1:-1]
+                if inner != old and not inner.startswith(f"{old}/"):
+                    raise ConfigEditError(f"can't change {key}, whose value doesn't start with {old}")
+                return f"{value.group(1)}{quote}{new}{inner[len(old) :]}{quote}"
+
+            changed = STRING_VALUE_PATTERN.sub(move, lines[index], count=1)
+            if changed == lines[index]:
+                raise ConfigEditError(f"can't change {key}, whose value isn't written as text")
+            return [*lines[:index], keep_ending(lines[index], changed), *lines[index + 1 :]]
     raise ConfigEditError(f"can't find {key} to update it")
 
 
@@ -180,13 +228,22 @@ def attached_comment_start(lines, index):
     return index
 
 
+def owned_comment_start(lines, index):
+    """Return where the comment that belongs to a line starts. A comment block at the top of the file is a header."""
+    first = attached_comment_start(lines, index)
+    return index if first == 0 else first
+
+
 def remove_top_level_key(lines, key):
-    """Return the lines without a top-level key and the comment directly above it, or None if it isn't there."""
+    """Return the lines without a top-level key and the comment directly above it, or None if it isn't there.
+
+    A comment at the top of the file stays, since it is more likely a header than the key's own comment.
+    """
     start, end = body_range(lines, None)
     for index in range(start, end):
         match = KEY_PATTERN.match(lines[index])
         if match and match.group(1).strip("\"'") == key:
-            first = attached_comment_start(lines, index)
+            first = owned_comment_start(lines, index)
             return lines[:first] + lines[index + 1 :]
     return None
 
@@ -203,7 +260,7 @@ def remove_table(lines, name):
         end = bounds[number + 1]
         # A comment directly above the next header belongs to that table.
         end = max(index + 1, attached_comment_start(lines, end)) if end < len(lines) else end
-        dropped.update(range(attached_comment_start(lines, index), end))
+        dropped.update(range(owned_comment_start(lines, index), end))
     if not dropped:
         return None
     result = [line for index, line in enumerate(lines) if index not in dropped]
