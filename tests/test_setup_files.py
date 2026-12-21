@@ -1,0 +1,374 @@
+"""`rnfab setup files`: a repo's files brought to the state `rnfab doctor --files` expects."""
+
+import hashlib
+import json
+import os
+import subprocess
+import sys
+import tomllib
+from pathlib import Path
+
+import pytest
+
+ANSWERS = {
+    "kaneo": {"project_slug": "EX", "url": "https://kaneo.example.com", "workspace_id": "workspace-1"},
+    "outline": {"url": "https://outline.example.com"},
+    "test_command": "pytest",
+    "lint_command": "ruff check .",
+    "format_command": "",
+}
+
+OLD_CONFIG = """\
+# The config format this file follows.
+config_version = 1
+branch_prefix = "ex-"
+format_command = ""
+lint_command = ""
+remote = "origin"
+test_command = "pytest"
+# Retired.
+tick_interval_minutes = 5
+throwaway_test_dir = ".sdlc/local/throwaway-tests"
+
+[kaneo]
+# The project.
+project_id = "project-1"
+project_slug = "EX"
+url = "https://kaneo.example.com"
+
+[time_tracking]
+# Kimai.
+url = "https://kimai.example.com"
+
+[outline]
+collection_id = "collection-1"
+url = "https://outline.example.com"
+"""
+
+OLD_ENV_EXAMPLE = """\
+# My keys.
+KANEO_API_KEY=
+KIMAI_API_TOKEN=
+MY_OWN_KEY=
+"""
+
+OLD_SETTINGS = """\
+{
+  "permissions": {
+    "allow": [
+      "mcp__plugin_sdlc-llm_kaneo__get_task",
+      "Bash(git *)"
+    ]
+  }
+}
+"""
+
+
+@pytest.fixture(autouse=True)
+def isolated_git(tmp_path, monkeypatch):
+    for name in [name for name in os.environ if name.startswith("GIT_")]:
+        monkeypatch.delenv(name)
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(home / ".config"))
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+
+
+def git(repo, *arguments, check=True):
+    identity = ["-c", "user.name=Test", "-c", "user.email=test@example.com"]
+    return subprocess.run(
+        ["git", *identity, *arguments], capture_output=True, check=check, cwd=repo, stdin=subprocess.DEVNULL, text=True
+    )
+
+
+def make_repo(tmp_path, branch="rnfab-setup", files=None):
+    """Make a git repo on `branch` with one commit holding `files` (path to text), which may be empty."""
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    git(repo, "init", "--quiet", "-b", branch)
+    for name, content in {"README.md": "x\n", **(files or {})}.items():
+        (repo / name).parent.mkdir(parents=True, exist_ok=True)
+        (repo / name).write_text(content)
+    git(repo, "add", "-A")
+    git(repo, "commit", "--quiet", "-m", "first")
+    return repo
+
+
+def old_layout(tmp_path, branch="rnfab-setup"):
+    repo = make_repo(
+        tmp_path,
+        branch,
+        {
+            ".sdlc/config.toml": OLD_CONFIG,
+            ".gitignore": ".env\n.sdlc/local/\n*.pyc\n",
+            ".env.example": OLD_ENV_EXAMPLE,
+            ".claude/settings.json": OLD_SETTINGS,
+        },
+    )
+    (repo / ".sdlc/local").mkdir()
+    (repo / ".sdlc/local/draft.md").write_text("scratch\n")
+    return repo
+
+
+def setup_files(repo, *arguments, answers=ANSWERS):
+    command = [sys.executable, "-m", "rnfab", "setup", "files", *arguments]
+    if answers is not None:
+        command += ["--json", json.dumps(answers)]
+    return subprocess.run(command, capture_output=True, check=False, cwd=repo, stdin=subprocess.DEVNULL, text=True)
+
+
+def changes_of(result):
+    return json.loads(result.stdout)["changes"]
+
+
+def snapshot(repo):
+    """Return a hash of every file outside .git, by path."""
+    return {
+        path.relative_to(repo).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
+        for path in sorted(repo.rglob("*"))
+        if path.is_file() and ".git" not in path.relative_to(repo).parts[:1]
+    }
+
+
+def test_files_are_created_then_nothing_changes_when_a_new_repo_is_set_up_twice(tmp_path):
+    repo = make_repo(tmp_path)
+
+    first = setup_files(repo)
+    after_first = snapshot(repo)
+    second = setup_files(repo)
+
+    assert first.returncode == 0, first.stderr
+    for name in (".rnfab/config.toml", ".gitignore", ".env.example", ".env"):
+        assert (repo / name).is_file()
+    config = tomllib.loads((repo / ".rnfab/config.toml").read_text())
+    assert config["kaneo"]["project_slug"] == "EX"
+    assert config["kaneo"]["project_id"] == ""
+    assert config["branch_prefix"] == "ex-"
+    assert config["test_command"] == "pytest"
+    assert (repo / ".env").read_text().splitlines()[0].endswith("=")
+    assert all(line.endswith("=") for line in (repo / ".env").read_text().splitlines())
+    assert git(repo, "check-ignore", ".env", check=False).returncode == 0
+    assert second.returncode == 0
+    assert changes_of(second) == []
+    assert json.loads(second.stdout)["message"] == "nothing to change"
+    assert snapshot(repo) == after_first
+
+
+def test_folder_is_moved_and_cleaned_when_a_repo_has_the_old_layout(tmp_path):
+    repo = old_layout(tmp_path)
+
+    result = setup_files(repo)
+
+    assert result.returncode == 0, result.stderr
+    assert not (repo / ".sdlc").exists()
+    assert (repo / ".rnfab/local/draft.md").read_text() == "scratch\n"
+    new = (repo / ".rnfab/config.toml").read_text()
+    old = OLD_CONFIG.splitlines()
+    differing = [line for line in new.splitlines() if line not in old]
+    assert differing == ['throwaway_test_dir = ".rnfab/local/throwaway-tests"', 'workspace_id = "workspace-1"']
+    removed = [line for line in old if line not in new.splitlines()]
+    assert removed == [
+        "# Retired.",
+        "tick_interval_minutes = 5",
+        'throwaway_test_dir = ".sdlc/local/throwaway-tests"',
+        "[time_tracking]",
+        "# Kimai.",
+        'url = "https://kimai.example.com"',
+    ]
+    assert "# The project." in new
+    assert tomllib.loads(new)["kaneo"]["workspace_id"] == "workspace-1"
+    assert (repo / ".gitignore").read_text() == ".env\n.rnfab/local/\n*.pyc\n"
+    example = (repo / ".env.example").read_text().splitlines()
+    assert "KIMAI_API_TOKEN=" not in example
+    assert "MY_OWN_KEY=" in example
+    assert {"DISCORD_WEBHOOK_URL=", "OUTLINE_API_KEY=", "TELEGRAM_BOT_TOKEN=", "TELEGRAM_CHAT_ID="} <= set(example)
+    settings = (repo / ".claude/settings.json").read_text()
+    assert "mcp__plugin_rnfab_kaneo__get_task" in settings
+    assert "sdlc-llm" not in settings
+    assert json.loads(settings)["permissions"]["allow"][1] == "Bash(git *)"
+
+
+def test_the_old_folder_is_merged_when_the_new_one_exists(tmp_path):
+    repo = old_layout(tmp_path)
+    (repo / ".rnfab/local").mkdir(parents=True)
+    (repo / ".rnfab/local/other.md").write_text("kept\n")
+    (repo / ".sdlc/config.toml").rename(repo / ".sdlc/moved.toml")
+    git(repo, "add", "-A")
+    git(repo, "commit", "--quiet", "-m", "second")
+    (repo / ".rnfab/config.toml").write_text(OLD_CONFIG)
+    git(repo, "add", "-A")
+    git(repo, "commit", "--quiet", "-m", "third")
+
+    result = setup_files(repo)
+
+    assert result.returncode == 0, result.stderr
+    assert not (repo / ".sdlc").exists()
+    assert (repo / ".rnfab/local/draft.md").read_text() == "scratch\n"
+    assert (repo / ".rnfab/local/other.md").read_text() == "kept\n"
+    assert (repo / ".rnfab/moved.toml").is_file()
+
+
+def test_nothing_changes_when_both_folders_hold_a_config(tmp_path):
+    repo = old_layout(tmp_path)
+    (repo / ".rnfab").mkdir()
+    (repo / ".rnfab/config.toml").write_text(OLD_CONFIG)
+    git(repo, "add", "-A")
+    git(repo, "commit", "--quiet", "-m", "second")
+    before = snapshot(repo)
+
+    result = setup_files(repo)
+
+    assert result.returncode == 1
+    assert ".sdlc/config.toml" in result.stderr
+    assert snapshot(repo) == before
+
+
+def test_only_the_missing_key_is_added_when_a_repo_is_partly_updated(tmp_path):
+    config = OLD_CONFIG.replace("tick_interval_minutes = 5\n", "").replace(".sdlc/local", ".rnfab/local")
+    config = config.split("[time_tracking]")[0] + "[outline]" + config.split("[outline]")[1]
+    repo = make_repo(
+        tmp_path,
+        files={
+            ".rnfab/config.toml": config,
+            ".gitignore": ".env\n.rnfab/local/\n",
+            ".env.example": "\n".join(f"{key}=" for key in ("DISCORD_WEBHOOK_URL", "KANEO_API_KEY", "OUTLINE_API_KEY"))
+            + "\nTELEGRAM_BOT_TOKEN=\nTELEGRAM_CHAT_ID=\n",
+            ".env": "KANEO_API_KEY=abc\n",
+        },
+    )
+
+    first = setup_files(repo)
+    second = setup_files(repo)
+
+    assert [change["change"] for change in changes_of(first)] == ["add kaneo.workspace_id to .rnfab/config.toml"]
+    updated = (repo / ".rnfab/config.toml").read_text()
+    assert tomllib.loads(updated)["kaneo"]["workspace_id"] == "workspace-1"
+    # The key lands in [kaneo], and the table order is unchanged.
+    assert updated.index("workspace_id") < updated.index("[outline]")
+    assert changes_of(second) == []
+
+
+def test_a_key_goes_inside_its_table_when_the_tables_are_in_another_order(tmp_path):
+    config = (
+        'config_version = 1\nbranch_prefix = "ex-"\nformat_command = ""\nlint_command = ""\nremote = "origin"\n'
+        'test_command = ""\nthrowaway_test_dir = ".rnfab/local/t"\n\n'
+        '[outline]\ncollection_id = "c"\nurl = "u"\n\n# Last.\n[kaneo]\nproject_id = "p"\nproject_slug = "EX"\n'
+        'url = "u"\n\n[notify]\nenabled = true\n'
+    )
+    repo = make_repo(tmp_path, files={".rnfab/config.toml": config, ".gitignore": ".env\n.rnfab/local/\n"})
+
+    result = setup_files(repo)
+
+    assert result.returncode == 0, result.stderr
+    parsed = tomllib.loads((repo / ".rnfab/config.toml").read_text())
+    assert parsed["kaneo"]["workspace_id"] == "workspace-1"
+    assert parsed["notify"] == {"enabled": True}
+    assert "# Last.\n[kaneo]" in (repo / ".rnfab/config.toml").read_text()
+
+
+def test_an_existing_env_is_untouched_when_setup_runs(tmp_path):
+    repo = make_repo(tmp_path, files={".env": "KANEO_API_KEY=secret-value\n"})
+    git(repo, "rm", "--quiet", "--cached", ".env")
+    git(repo, "commit", "--quiet", "-m", "untrack")
+    before = (repo / ".env").read_bytes()
+
+    result = setup_files(repo)
+
+    assert result.returncode == 0, result.stderr
+    assert (repo / ".env").read_bytes() == before
+    assert ".env" not in [change["file"] for change in changes_of(result)]
+    assert "secret-value" not in result.stdout + result.stderr
+
+
+def test_same_list_and_no_change_when_dry_run_is_used(tmp_path):
+    repo = old_layout(tmp_path)
+    before = snapshot(repo)
+
+    dry = setup_files(repo, "--dry-run")
+    after_dry = snapshot(repo)
+    left_alone = (repo / ".sdlc/local/draft.md").is_file() and not (repo / ".rnfab").exists()
+    real = setup_files(repo)
+
+    assert dry.returncode == 0, dry.stderr
+    assert json.loads(dry.stdout)["dry_run"] is True
+    assert after_dry == before
+    assert left_alone
+    assert changes_of(dry) == changes_of(real)
+    assert changes_of(real)
+
+
+def test_nothing_changes_when_there_are_uncommitted_changes_off_the_setup_branch(tmp_path):
+    repo = make_repo(tmp_path, branch="main")
+    (repo / "README.md").write_text("edited\n")
+    before = snapshot(repo)
+
+    refused = setup_files(repo)
+    after_refusal = snapshot(repo)
+    git(repo, "switch", "--quiet", "-c", "rnfab-setup")
+    allowed = setup_files(repo)
+
+    assert refused.returncode == 1
+    assert "uncommitted" in refused.stderr
+    assert after_refusal == before
+    assert allowed.returncode == 0, allowed.stderr
+    assert (repo / ".rnfab/config.toml").is_file()
+
+
+def test_exit_1_names_the_answer_when_the_project_slug_is_missing(tmp_path):
+    repo = make_repo(tmp_path)
+    answers = {**ANSWERS, "kaneo": {"url": "https://kaneo.example.com"}}
+
+    result = setup_files(repo, answers=answers)
+
+    assert result.returncode == 1
+    assert "kaneo.project_slug" in result.stderr
+    assert not (repo / ".rnfab").exists()
+    assert not (repo / ".env").exists()
+
+
+def test_the_config_is_kept_when_it_is_not_valid_toml(tmp_path):
+    repo = make_repo(tmp_path, files={".rnfab/config.toml": 'config_version = 1\nbranch_prefix = "oops\n'})
+    before = (repo / ".rnfab/config.toml").read_bytes()
+
+    result = setup_files(repo)
+
+    assert result.returncode == 1
+    assert ".rnfab/config.toml" in result.stderr
+    assert (repo / ".rnfab/config.toml").read_bytes() == before
+    assert not (repo / ".env").exists()
+
+
+def test_the_config_is_kept_when_a_table_cannot_take_a_new_key(tmp_path):
+    config = OLD_CONFIG.replace(".sdlc/local", ".rnfab/local").split("[kaneo]")[0] + 'kaneo = "text"\n'
+    repo = make_repo(tmp_path, files={".rnfab/config.toml": config})
+    before = (repo / ".rnfab/config.toml").read_bytes()
+
+    result = setup_files(repo)
+
+    assert result.returncode == 1
+    assert "kaneo" in result.stderr
+    assert (repo / ".rnfab/config.toml").read_bytes() == before
+
+
+def test_the_chat_id_setting_is_left_and_named_when_a_config_still_sets_it(tmp_path):
+    config = OLD_CONFIG.replace(".sdlc/local", ".rnfab/local") + (
+        '\n[notify]\nenabled = true\n\n[[notify.channels]]\nchat_id = "123"\nrole = "failover"\ntype = "telegram"\n'
+    )
+    repo = make_repo(tmp_path, files={".rnfab/config.toml": config})
+
+    result = setup_files(repo)
+
+    assert result.returncode == 0, result.stderr
+    assert 'chat_id = "123"' in (repo / ".rnfab/config.toml").read_text()
+    assert any("chat_id" in note for note in json.loads(result.stdout)["notes"])
+
+
+def test_exit_1_when_the_answers_name_an_unknown_key(tmp_path):
+    repo = make_repo(tmp_path)
+
+    result = setup_files(repo, answers={**ANSWERS, "colour": "red"})
+
+    assert result.returncode == 1
+    assert "colour" in result.stderr
+    assert Path(repo / ".rnfab").exists() is False

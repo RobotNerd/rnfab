@@ -9,6 +9,7 @@ from rnfab import (
     notify,
     preflight,
     reference_check,
+    setup,
     status,
     stop_notify,
     svg_theme,
@@ -28,6 +29,7 @@ COMMANDS = {
     "validate": (validate.main, "check task drafts against the task format"),
     "reference-check": (lambda argv: reference_check.main(), "fail when a committed file cites a tracker item"),
     "svg-theme": (svg_theme.main, "make an exported diagram SVG follow light and dark mode"),
+    "setup": (setup.main, "create or update a repo's files: setup files"),
     "status": (lambda argv: status.main(), "print the in-progress and in-review tasks, as the session start hook does"),
     "stop-notify": (stop_notify.main, "run the stop hook: notify with the state a turn ended in"),
 }

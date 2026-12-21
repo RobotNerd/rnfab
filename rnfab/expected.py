@@ -16,6 +16,10 @@ ENV_KEYS = (
     "TELEGRAM_CHAT_ID",
 )
 
+# Keys that were removed from .env.example, because nothing reads them.
+RETIRED_ENV_KEYS = ("KIMAI_API_TOKEN",)
+ENV_EXAMPLE_HEADER = "# Copy to .env and fill in. .env is gitignored, and only scripts read it."
+
 # The .env values that are secrets, which are hidden in any output. The chat id isn't one.
 SECRET_ENV_KEYS = ("KANEO_API_KEY", "OUTLINE_API_KEY", "TELEGRAM_BOT_TOKEN")
 # The .env values that are URLs with a secret in them.
@@ -45,6 +49,16 @@ SKILLS_CLONE = ".local/share/rnfab"
 # Lines .gitignore needs, so secrets and local state are never committed.
 IGNORE_LINES = (".env", ".rnfab/local/")
 
+# The ignore line each older one became.
+LEGACY_IGNORE_LINES = {".sdlc/local/": ".rnfab/local/"}
+
+# The plugin's old and current name in the MCP tool names that .claude/settings.json allows.
+OLD_PLUGIN_TOOL_PREFIX = "mcp__plugin_sdlc-llm_"
+PLUGIN_TOOL_PREFIX = "mcp__plugin_rnfab_"
+
+# The branch `rnfab setup` works on, which it may run on again with uncommitted changes.
+SETUP_BRANCH = "rnfab-setup"
+
 # Keys that must be set. The three check commands may be "": an empty one means the repo has no such check.
 REQUIRED_KEYS = (
     "branch_prefix",
@@ -62,6 +76,14 @@ REQUIRED_KEYS = (
     "throwaway_test_dir",
 )
 EMPTY_ALLOWED_KEYS = ("format_command", "lint_command", "test_command")
+# What a missing key gets when the answers don't give it. The branch prefix comes from the project slug instead.
+CONFIG_DEFAULTS = {
+    "config_version": 1,
+    "remote": "origin",
+    "throwaway_test_dir": ".rnfab/local/throwaway-tests",
+}
+# Ids that a new repo doesn't have yet. They stay empty until `rnfab setup services` makes them.
+IDS_SET_BY_SERVICES = ("kaneo.project_id", "kaneo.workspace_id", "outline.collection_id")
 
 # Every key something reads, as a tree. A table's value lists its keys, and a key read as a whole is None.
 # An array of tables, such as notify.channels, lists the keys of each of its tables.
@@ -93,6 +115,9 @@ RETIRED_SETTINGS = {
     "time_tracking": "Delete the [time_tracking] section. Time tracking was removed.",
     "worker_timeout_minutes": "Delete the key. Nothing reads it.",
 }
+
+# Retired settings whose value has to move to .env first, so setup leaves them for the developer.
+RETIRED_SETTINGS_TO_MOVE = ("notify.channels.chat_id",)
 
 # The Kaneo columns a project needs, in this order. `planned` and `archived` are built-in statuses, not columns.
 KANEO_COLUMNS = ("to-do", "in-progress", "in-review", "done")
