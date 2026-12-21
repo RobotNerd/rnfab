@@ -8,15 +8,17 @@ Prints {"changes", "dry_run", "message"} as JSON on stdout. Exits 1 on an error,
 import argparse
 import copy
 import json
+import os
 import shutil
 import subprocess
 import sys
+import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
 from rnfab import expected
-from rnfab.atomic_write import write_file_atomically
+from rnfab.atomic_write import create_file_exclusively, write_file_atomically
 from rnfab.config import CONFIG_PATH, LEGACY_CONFIG_PATH, ConfigError, find_repo_root, lookup
 from rnfab.config_edit import (
     ConfigEditError,
@@ -24,7 +26,7 @@ from rnfab.config_edit import (
     parse,
     remove_table,
     remove_top_level_key,
-    replace_in_key_line,
+    replace_leading_path,
     set_string_values,
     split_lines,
     verify,
@@ -80,7 +82,7 @@ def main(argv=None, start=None):
     else:
         message = f"{count} {plural} made"
     report = {
-        "changes": [{"file": change.file, "change": change.what} for change in changes],
+        "changes": [{"change": change.what, "file": change.file} for change in changes],
         "dry_run": arguments.dry_run,
         "message": message,
     }
@@ -255,6 +257,13 @@ def plan_config(root, answers):
     return changes
 
 
+def migrate_path(value):
+    """Return the path with a leading old config folder changed to the new one. A similar name elsewhere stays."""
+    if value == LEGACY_FOLDER or value.startswith(f"{LEGACY_FOLDER}/"):
+        return FOLDER + value[len(LEGACY_FOLDER) :]
+    return value
+
+
 def edit_config(text, answers):
     """Return the config's new text and what changed. Raises when the result wouldn't be the intended config."""
     config = parse(text, CONFIG_PATH)
@@ -279,10 +288,11 @@ def edit_config(text, answers):
         descriptions.append(f"remove {path} from {CONFIG_PATH}")
     for key in PATH_KEYS:
         value = config.get(key)
-        if isinstance(value, str) and f"{LEGACY_FOLDER}/" in value:
-            lines = replace_in_key_line(lines, key, f"{LEGACY_FOLDER}/", f"{FOLDER}/")
-            result[key] = value.replace(f"{LEGACY_FOLDER}/", f"{FOLDER}/")
+        if isinstance(value, str) and migrate_path(value) != value:
+            lines = replace_leading_path(lines, key, LEGACY_FOLDER, FOLDER)
+            result[key] = migrate_path(value)
             descriptions.append(f"update {key} in {CONFIG_PATH}")
+    answers = {key: migrate_path(value) if key in PATH_KEYS else value for key, value in answers.items()}
     updates = []
     for table, key, value, exists in missing_keys(config, answers):
         if table and table in config and not isinstance(config[table], dict):
@@ -310,9 +320,10 @@ def missing_keys(config, answers):
         may_be_empty = dotted in expected.EMPTY_ALLOWED_KEYS or dotted in expected.IDS_SET_BY_SERVICES
         answer = answers.get(dotted)
         if current is not None:
-            if current == "" and answer and answer.strip():
+            blank = isinstance(current, str) and not current.strip()
+            if blank and answer and answer.strip():
                 value = answer
-            elif current == "" and not may_be_empty:
+            elif blank and not may_be_empty:
                 missing.append(dotted)
                 continue
             else:
@@ -338,9 +349,9 @@ def missing_keys(config, answers):
     return updates
 
 
-def plan_gitignore(root):
-    path = root / ".gitignore"
-    text = read_text(path)
+def edit_gitignore(root):
+    """Return the .gitignore's new text and what changed."""
+    text = read_text(root / ".gitignore")
     lines, ending = split_lines(text or "")
     present = {line.strip() for line in lines}
     kept, descriptions = [], []
@@ -358,10 +369,16 @@ def plan_gitignore(root):
         if line not in present:
             kept.append(line)
             descriptions.append(f"add {line} to .gitignore")
+    return join_lines(kept, ending), descriptions
+
+
+def plan_gitignore(root):
+    path = root / ".gitignore"
+    new_text, descriptions = edit_gitignore(root)
     if not descriptions:
         return []
     changes = [Change(".gitignore", description) for description in descriptions]
-    changes[0].apply = lambda: write_text(path, join_lines(kept, ending))
+    changes[0].apply = lambda: write_text(path, new_text)
     return changes
 
 
@@ -374,6 +391,11 @@ def key_of(line):
 
 def plan_env_example(root):
     path = root / ENV_EXAMPLE
+    if path.is_symlink():
+        raise SetupError(
+            f"{ENV_EXAMPLE} is a link, so nothing was changed. "
+            "Setup won't read or replace it, since it may point at a file with secrets. Make it a regular file."
+        )
     text = read_text(path)
     if text is None:
         content = join_lines([expected.ENV_EXAMPLE_HEADER, *(f"{key}=" for key in expected.ENV_KEYS)], "\n")
@@ -433,16 +455,30 @@ def plan_guidelines(root):
     return changes
 
 
+def check_env_ignored(root):
+    """Raise unless git would ignore .env once the planned .gitignore is in place."""
+    new_text, _ = edit_gitignore(root)
+    exclude = run_git(root, "rev-parse", "--git-path", "info/exclude").stdout.strip()
+    exclude_path = root / exclude
+    with tempfile.TemporaryDirectory() as folder:
+        trial = Path(folder)
+        if run_git(trial, "init", "--quiet").returncode != 0:
+            raise SetupError("git couldn't say whether it ignores .env")
+        (trial / ".gitignore").write_bytes(new_text.encode("utf-8"))
+        if exclude and exclude_path.is_file():
+            shutil.copyfile(exclude_path, trial / ".git/info/exclude")
+        ignored = run_git(trial, "check-ignore", "-q", "--", ".env").returncode
+    if ignored != 0:
+        raise SetupError("git wouldn't ignore .env, so nothing was changed. Check .gitignore for a line like !.env.")
+
+
 def plan_env(root):
-    if find_env_path(root).is_file():
-        return []
+    check_env_ignored(root)
     path = root / ".env"
+    if os.path.lexists(path) or find_env_path(root).is_file():
+        return []
 
     def apply():
-        if run_git(root, "check-ignore", "-q", "--", ".env").returncode != 0:
-            raise SetupError(
-                "won't create .env, because git doesn't ignore it. Check .gitignore for a line like !.env."
-            )
-        write_text(path, join_lines([f"{key}=" for key in expected.ENV_KEYS], "\n"), mode=0o600)
+        create_file_exclusively(path, join_lines([f"{key}=" for key in expected.ENV_KEYS], "\n").encode("utf-8"), 0o600)
 
     return [Change(".env", "create .env with empty values", apply)]
