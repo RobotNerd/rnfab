@@ -266,8 +266,30 @@ The steps are manual.
    ```
 
 8. Create `AGENTS.md` in the repo root, and a `CLAUDE.md` holding the one line `@AGENTS.md`. `AGENTS.md` holds the project's rules and its test, lint, and format commands.
-9. Add the guideline files the repo needs, named as in `Per-repo files`. `rnfab setup files`
-   already copied the defaults for the five it ships.
+9. Add the guideline docs. `rnfab setup files` refuses to run with uncommitted changes, so
+   commit the files from the steps above on a branch of its own, then run it. It copies rnfab's
+   default of each of `commit-conventions.md`, `documentation-style.md`, `review-policy.md`,
+   `task-style.md`, and `testing.md` that `docs/guidelines/` lacks, and changes nothing else
+   in this repo:
+
+   ```bash
+   git switch -c rnfab-setup
+   ```
+
+   ```bash
+   git add -A && git commit -m "chore: set up rnfab"
+   ```
+
+   ```bash
+   rnfab setup files
+   ```
+
+   Then add any of the optional docs listed in `Per-repo files`, and check the result:
+
+   ```bash
+   rnfab doctor --files
+   ```
+
 10. Check the setup. Start a session in the repo:
 
     ```bash
@@ -301,21 +323,25 @@ Everything unique to a project lives in its own repo. The skills read only these
 The guideline docs have fixed file names, so the skills can find them. `rnfab setup files`
 copies rnfab's default of `commit-conventions.md`, `documentation-style.md`, `review-policy.md`,
 `task-style.md`, and `testing.md` into each one the repo lacks, and never changes one it has.
-The skills need a `Severity` section in `review-policy.md`, and `Risk tiers` and `Special tasks`
-sections in `task-style.md`; `rnfab doctor --files` reports a missing one. `rnfab guidelines list`
-prints each section of those five docs that's missing or different from the default, and
-`rnfab guidelines record` saves what was decided about one, in `.rnfab/guidelines.json`, so it
-comes back only when its default changes. `rnfab doctor --files` warns with the count of the
-sections no decision covers. A repo may leave
-any other doc out:
+
+`rnfab doctor --files` fails when a required doc or section is missing. These are required,
+because the skills depend on them:
+
+* `review-policy.md`, with a `Severity` section
+* `task-style.md`, with `Risk tiers` and `Special tasks` sections
+
+`rnfab guidelines list` prints each section of the five default docs that's missing or different
+from the default, and `rnfab guidelines record` saves what was decided about one, in
+`.rnfab/guidelines.json`, so it comes back only when its default changes. `rnfab doctor --files`
+warns with the count of the sections no decision covers.
+
+These docs are optional. A repo may leave any of them out:
 
 * `architecture.md`
 * `code-style.md`
 * `commit-conventions.md`
 * `documentation-style.md`
-* `review-policy.md`
 * `skill-authoring.md`
-* `task-style.md`
 * `testing.md`
 
 ## Config keys
