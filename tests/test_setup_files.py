@@ -3,6 +3,7 @@
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tomllib
@@ -254,6 +255,34 @@ def test_the_old_folder_is_merged_when_the_new_one_exists(tmp_path):
     assert (repo / ".rnfab/moved.toml").is_file()
 
 
+@pytest.mark.parametrize("arguments", [(), ("--dry-run",)])
+@pytest.mark.parametrize("linked", [".sdlc", ".rnfab"])
+def test_exit_1_and_nothing_changes_when_a_config_folder_is_a_link(tmp_path, arguments, linked):
+    repo = old_layout(tmp_path)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "secret.txt").write_text("not the repo's\n")
+    if linked == ".sdlc":
+        (repo / ".rnfab").mkdir()
+        (repo / ".rnfab/keep.txt").write_text("x\n")
+        git(repo, "rm", "-r", "--quiet", "--cached", ".sdlc")
+        shutil.rmtree(repo / ".sdlc")
+        (repo / ".sdlc").symlink_to(outside)
+    else:
+        (repo / ".rnfab").symlink_to(outside)
+    git(repo, "add", "-A")
+    git(repo, "commit", "--quiet", "-m", "link")
+    before = snapshot(repo)
+
+    result = setup_files(repo, *arguments)
+
+    assert result.returncode == 1
+    assert linked in result.stderr
+    assert (repo / linked).is_symlink()
+    assert snapshot(repo) == before
+    assert [path.name for path in outside.iterdir()] == ["secret.txt"]
+
+
 def test_nothing_changes_when_both_folders_hold_a_config(tmp_path):
     repo = old_layout(tmp_path)
     (repo / ".rnfab").mkdir()
@@ -275,11 +304,11 @@ def test_only_the_missing_key_is_added_when_a_repo_is_partly_updated(tmp_path):
     repo = make_repo(
         tmp_path,
         files={
-            ".rnfab/config.toml": config,
-            ".gitignore": ".env\n.rnfab/local/\n",
+            ".env": "KANEO_API_KEY=abc\n",
             ".env.example": "\n".join(f"{key}=" for key in ("DISCORD_WEBHOOK_URL", "KANEO_API_KEY", "OUTLINE_API_KEY"))
             + "\nTELEGRAM_BOT_TOKEN=\nTELEGRAM_CHAT_ID=\n",
-            ".env": "KANEO_API_KEY=abc\n",
+            ".gitignore": ".env\n.rnfab/local/\n",
+            ".rnfab/config.toml": config,
             **{f"{DOCS_FOLDER}/{name}": (DEFAULT_DOCS / name).read_text() for name in DOC_NAMES},
         },
     )
@@ -303,7 +332,7 @@ def test_a_key_goes_inside_its_table_when_the_tables_are_in_another_order(tmp_pa
         '[outline]\ncollection_id = "c"\nurl = "u"\n\n# Last.\n[kaneo]\nproject_id = "p"\nproject_slug = "EX"\n'
         'url = "u"\n\n[notify]\nenabled = true\n'
     )
-    repo = make_repo(tmp_path, files={".rnfab/config.toml": config, ".gitignore": ".env\n.rnfab/local/\n"})
+    repo = make_repo(tmp_path, files={".gitignore": ".env\n.rnfab/local/\n", ".rnfab/config.toml": config})
 
     result = setup_files(repo)
 
@@ -438,6 +467,53 @@ def test_exit_1_and_nothing_changes_when_gitignore_unignores_env_and_env_exists(
     assert snapshot(repo) == before
 
 
+@pytest.mark.parametrize("arguments", [(), ("--dry-run",)])
+def test_exit_1_and_nothing_changes_when_gitignore_is_a_link_with_the_lines(tmp_path, arguments):
+    repo = make_repo(tmp_path)
+    (repo / "shared-ignore").write_text(".env\n.rnfab/local/\n")
+    (repo / ".gitignore").symlink_to("shared-ignore")
+    git(repo, "add", "-A")
+    git(repo, "commit", "--quiet", "-m", "link")
+    before = snapshot(repo)
+
+    result = setup_files(repo, *arguments)
+
+    assert result.returncode == 1
+    assert ".gitignore" in result.stderr
+    assert (repo / ".gitignore").is_symlink()
+    assert snapshot(repo) == before
+    assert not (repo / ".env").exists()
+
+
+@pytest.mark.parametrize("arguments", [(), ("--dry-run",)])
+def test_exit_1_and_nothing_changes_when_env_is_tracked_but_missing_from_the_folder(tmp_path, arguments):
+    repo = make_repo(tmp_path, files={".gitignore": ".env\n.rnfab/local/\n"})
+    (repo / ".env").write_text("KANEO_API_KEY=secret\n")
+    git(repo, "add", "--force", ".env")
+    git(repo, "commit", "--quiet", "-m", "track")
+    (repo / ".env").unlink()
+    before = snapshot(repo)
+
+    result = setup_files(repo, *arguments)
+
+    assert result.returncode == 1
+    assert ".env" in result.stderr
+    assert "tracked" in result.stderr
+    assert snapshot(repo) == before
+    assert not (repo / ".env").exists()
+
+
+def test_exit_1_and_nothing_changes_when_a_later_gitignore_line_unignores_the_scratch_folder(tmp_path):
+    repo = make_repo(tmp_path, files={".gitignore": ".env\n.rnfab/local/\n!.rnfab/local/\n"})
+    before = snapshot(repo)
+
+    result = setup_files(repo)
+
+    assert result.returncode == 1
+    assert ".rnfab/local" in result.stderr
+    assert snapshot(repo) == before
+
+
 def test_env_is_created_when_the_planned_gitignore_line_ignores_it(tmp_path):
     repo = make_repo(tmp_path, files={".gitignore": "*.pyc\n"})
 
@@ -554,6 +630,19 @@ def test_exit_1_when_an_existing_required_field_is_empty_and_no_answer_fills_it(
     assert "outline.url" in result.stderr
 
 
+@pytest.mark.parametrize("line", ["project_slug = 7", "project_slug = true", 'project_slug = ["EX"]'])
+def test_exit_1_naming_the_key_and_nothing_changes_when_a_required_value_is_not_text(tmp_path, line):
+    config = OLD_CONFIG.replace(".sdlc/local", ".rnfab/local").replace('project_slug = "EX"', line)
+    repo = make_repo(tmp_path, files={".rnfab/config.toml": config})
+    before = snapshot(repo)
+
+    result = setup_files(repo)
+
+    assert result.returncode == 1
+    assert "kaneo.project_slug" in result.stderr
+    assert snapshot(repo) == before
+
+
 def test_exit_1_when_the_answers_name_an_unknown_key(tmp_path):
     repo = make_repo(tmp_path)
 
@@ -603,6 +692,9 @@ def test_a_comment_at_the_top_of_the_config_stays_when_a_retired_key_follows_it(
         ("tests/.sdlc/local", "tests/.sdlc/local"),
         (".sdlc/local/a/.sdlc/b", ".rnfab/local/a/.sdlc/b"),
         (".sdlc", ".rnfab"),
+        ("./.sdlc/local/throwaway-tests", "./.rnfab/local/throwaway-tests"),
+        ("./.sdlc", "./.rnfab"),
+        ("./fixtures/.sdlc/local", "./fixtures/.sdlc/local"),
     ],
 )
 def test_only_a_leading_old_folder_is_moved_when_the_test_dir_is_a_path(tmp_path, before, after):
@@ -625,6 +717,16 @@ def test_a_supplied_test_dir_under_the_old_folder_is_moved_in_the_first_run(tmp_
     assert first.returncode == 0, first.stderr
     assert tomllib.loads((repo / ".rnfab/config.toml").read_text())["throwaway_test_dir"] == ".rnfab/local/mine"
     assert changes_of(second) == []
+
+
+def test_a_supplied_test_dir_with_a_leading_dot_slash_is_moved_in_the_first_run(tmp_path):
+    config = OLD_CONFIG.replace('throwaway_test_dir = ".sdlc/local/throwaway-tests"\n', "")
+    repo = make_repo(tmp_path, files={".rnfab/config.toml": config})
+
+    result = setup_files(repo, answers={**ANSWERS, "throwaway_test_dir": "./.sdlc/local/mine"})
+
+    assert result.returncode == 0, result.stderr
+    assert tomllib.loads((repo / ".rnfab/config.toml").read_text())["throwaway_test_dir"] == "./.rnfab/local/mine"
 
 
 def test_the_answer_is_written_as_valid_toml_when_it_holds_an_emoji_and_control_characters(tmp_path):

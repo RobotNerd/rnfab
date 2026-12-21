@@ -201,7 +201,8 @@ def replace_string_value(line, key, value):
 def replace_leading_path(lines, key, old, new):
     """Return the lines with the leading path component `old` of a top-level key's string value changed to `new`.
 
-    Only the first component changes: `old/x` becomes `new/x`, and `my.old/x` stays. A comment stays.
+    Only the first component changes: `old/x` becomes `new/x`, `./old/x` becomes `./new/x`, and `my.old/x` stays.
+    A comment stays.
     """
     start, end = body_range(lines, None)
     for index in range(start, end):
@@ -210,9 +211,11 @@ def replace_leading_path(lines, key, old, new):
 
             def move(value):
                 quote, inner = value.group(2)[0], value.group(2)[1:-1]
-                if inner != old and not inner.startswith(f"{old}/"):
+                prefix = "./" if inner.startswith("./") else ""
+                rest = inner[len(prefix) :]
+                if rest != old and not rest.startswith(f"{old}/"):
                     raise ConfigEditError(f"can't change {key}, whose value doesn't start with {old}")
-                return f"{value.group(1)}{quote}{new}{inner[len(old) :]}{quote}"
+                return f"{value.group(1)}{quote}{prefix}{new}{rest[len(old) :]}{quote}"
 
             changed = STRING_VALUE_PATTERN.sub(move, lines[index], count=1)
             if changed == lines[index]:
