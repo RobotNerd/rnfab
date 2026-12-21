@@ -2,13 +2,12 @@
 
 The answers it can't work out, such as ids, URLs, and check commands, come in as JSON, mirroring the config's
 tables. It plans every change before it makes any, so a missing answer or an unreadable result changes nothing.
-Prints {"dry_run", "changes", "notes", "message"} as JSON on stdout. Exits 1 on an error, with the reason on stderr.
+Prints {"changes", "dry_run", "message"} as JSON on stdout. Exits 1 on an error, with the reason on stderr.
 """
 
 import argparse
 import copy
 import json
-import os
 import shutil
 import subprocess
 import sys
@@ -17,15 +16,16 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from rnfab import expected
+from rnfab.atomic_write import write_file_atomically
 from rnfab.config import CONFIG_PATH, LEGACY_CONFIG_PATH, ConfigError, find_repo_root, lookup
 from rnfab.config_edit import (
     ConfigEditError,
-    add_keys,
     join_lines,
     parse,
     remove_table,
     remove_top_level_key,
     replace_in_key_line,
+    set_string_values,
     split_lines,
     verify,
 )
@@ -60,7 +60,7 @@ def main(argv=None, start=None):
         root = find_repo_root(start)
         answers = load_answers(arguments)
         check_clean(root)
-        changes, notes = plan(root, answers)
+        changes = plan(root, answers)
         if not arguments.dry_run:
             for change in changes:
                 if change.apply:
@@ -80,9 +80,8 @@ def main(argv=None, start=None):
     else:
         message = f"{count} {plural} made"
     report = {
-        "dry_run": arguments.dry_run,
         "changes": [{"file": change.file, "change": change.what} for change in changes],
-        "notes": notes,
+        "dry_run": arguments.dry_run,
         "message": message,
     }
     print(json.dumps(report, indent=2))
@@ -149,7 +148,7 @@ def run_git(root, *arguments):
 
 
 def check_clean(root):
-    status = run_git(root, "status", "--porcelain")
+    status = run_git(root, "status", "--porcelain", "--untracked-files=all")
     if status.returncode != 0:
         raise SetupError(f"git couldn't say whether the repo has uncommitted changes: {status.stderr.strip()}")
     if not status.stdout.strip():
@@ -165,7 +164,8 @@ def check_clean(root):
 def read_text(path):
     """Return the file's text, or None when it doesn't exist."""
     try:
-        return path.read_text(encoding="utf-8")
+        # Bytes, so a CRLF file isn't read as LF.
+        return path.read_bytes().decode("utf-8")
     except FileNotFoundError:
         return None
     except (OSError, UnicodeDecodeError) as error:
@@ -173,37 +173,19 @@ def read_text(path):
 
 
 def write_text(path, text, mode=None):
-    """Write the file whole: to a new file first, then over the old one, so a failure leaves the old content."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_name(f"{path.name}.rnfab-tmp")
-    descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode if mode is not None else 0o644)
-    with os.fdopen(descriptor, "wb") as handle:
-        handle.write(text.encode("utf-8"))
-    temporary.replace(path)
+    """Write the file whole, keeping the text's newlines as given."""
+    write_file_atomically(path, text.encode("utf-8"), mode)
 
 
 def plan(root, answers):
-    """Return the changes to make, in order, and notes for the developer. Makes none."""
+    """Return the changes to make, in order. Makes none."""
     changes = [*plan_move(root), *plan_config(root, answers)]
     changes.extend(plan_gitignore(root))
     changes.extend(plan_env_example(root))
     changes.extend(plan_settings(root))
     changes.extend(plan_guidelines(root))
     changes.extend(plan_env(root))
-    return changes, notes_for(root)
-
-
-def notes_for(root):
-    """Name each retired setting that setup leaves, because its value has to move to .env first."""
-    source = next((root / path for path in (CONFIG_PATH, LEGACY_CONFIG_PATH) if (root / path).is_file()), None)
-    if source is None:
-        return []
-    config = parse(read_text(source) or "", source.relative_to(root).as_posix())
-    return [
-        f"{path} is still set. {expected.RETIRED_SETTINGS[path]}"
-        for path, retired in find_unexpected_settings(config, expected.KNOWN_SETTINGS)
-        if retired and path in expected.RETIRED_SETTINGS_TO_MOVE
-    ]
+    return changes
 
 
 def is_tracked(root, path):
@@ -280,8 +262,13 @@ def edit_config(text, answers):
     result = copy.deepcopy(config)
     descriptions = []
     for path, retired in find_unexpected_settings(config, expected.KNOWN_SETTINGS):
-        # Retired settings that live in an array of tables, such as a channel's chat id, are for the developer.
-        if not retired or path in expected.RETIRED_SETTINGS_TO_MOVE or "." in path:
+        if retired and path in expected.RETIRED_SETTINGS_TO_MOVE:
+            raise SetupError(
+                f"{path} is still set in the config, and it's retired, so nothing was changed. "
+                f"{expected.RETIRED_SETTINGS[path]} Then run setup again."
+            )
+        # A retired setting inside an array of tables has no line of its own to remove.
+        if not retired or "." in path:
             continue
         edited = remove_table(lines, path) if isinstance(config[path], dict) else None
         edited = edited if edited is not None else remove_top_level_key(lines, path)
@@ -296,13 +283,15 @@ def edit_config(text, answers):
             lines = replace_in_key_line(lines, key, f"{LEGACY_FOLDER}/", f"{FOLDER}/")
             result[key] = value.replace(f"{LEGACY_FOLDER}/", f"{FOLDER}/")
             descriptions.append(f"update {key} in {CONFIG_PATH}")
-    additions = missing_keys(config, answers)
-    for table, key, value in additions:
+    updates = []
+    for table, key, value, exists in missing_keys(config, answers):
         if table and table in config and not isinstance(config[table], dict):
             raise ConfigEditError(f"{table} in {CONFIG_PATH} must be a table, so {key} can't be added to it")
         (result.setdefault(table, {}) if table else result)[key] = value
-        descriptions.append(f"add {f'{table}.' if table else ''}{key} to {CONFIG_PATH}")
-    lines = add_keys(lines, config, additions)
+        updates.append((table, key, value))
+        name = f"{table}.{key}" if table else key
+        descriptions.append(f"set {name} in {CONFIG_PATH}" if exists else f"add {name} to {CONFIG_PATH}")
+    lines = set_string_values(lines, config, updates)
     new_text = join_lines(lines, ending)
     if descriptions:
         verify(new_text, result, CONFIG_PATH)
@@ -310,31 +299,43 @@ def edit_config(text, answers):
 
 
 def missing_keys(config, answers):
-    """Return (table, key, value) for each required key the config lacks. Raises naming each answer it needs."""
+    """Return (table, key, value, exists) for each required key the config lacks, or has empty and an answer fills.
+
+    Raises naming each answer it needs. An empty answer counts as none, except for a key that may be empty.
+    """
     slug = answers.get("kaneo.project_slug") or lookup(config, "kaneo.project_slug")
-    additions, missing = [], []
+    updates, missing = [], []
     for dotted in expected.REQUIRED_KEYS:
-        if lookup(config, dotted) is not None:
-            continue
-        if dotted in answers:
-            value = answers[dotted]
-        elif dotted in expected.CONFIG_DEFAULTS:
+        current = lookup(config, dotted)
+        may_be_empty = dotted in expected.EMPTY_ALLOWED_KEYS or dotted in expected.IDS_SET_BY_SERVICES
+        answer = answers.get(dotted)
+        if current is not None:
+            if current == "" and answer and answer.strip():
+                value = answer
+            elif current == "" and not may_be_empty:
+                missing.append(dotted)
+                continue
+            else:
+                continue
+        elif answer is not None and (answer.strip() or may_be_empty):
+            value = answer
+        elif answer is None and dotted in expected.CONFIG_DEFAULTS:
             value = expected.CONFIG_DEFAULTS[dotted]
-        elif dotted in expected.IDS_SET_BY_SERVICES:
+        elif answer is None and dotted in expected.IDS_SET_BY_SERVICES:
             value = ""
-        elif dotted == "branch_prefix" and isinstance(slug, str) and slug:
+        elif answer is None and dotted == "branch_prefix" and isinstance(slug, str) and slug.strip():
             value = f"{slug.lower()}-"
         else:
             missing.append(dotted)
             continue
         table, _, key = dotted.rpartition(".")
-        additions.append((table, key, value))
+        updates.append((table, key, value, current is not None))
     if missing:
         raise SetupError(
-            f"the answers lack {', '.join(missing)}, which {CONFIG_PATH} needs. "
+            f"the answers lack {', '.join(missing)}, which {CONFIG_PATH} needs, and an empty answer doesn't count. "
             'Give each as JSON, nested like the config, such as {"kaneo": {"project_slug": "APP"}}.'
         )
-    return additions
+    return updates
 
 
 def plan_gitignore(root):
@@ -438,9 +439,10 @@ def plan_env(root):
     path = root / ".env"
 
     def apply():
-        ignore = read_text(root / ".gitignore") or ""
-        if ".env" not in {line.strip() for line in ignore.splitlines()}:
-            raise SetupError("won't create .env before .gitignore ignores it")
+        if run_git(root, "check-ignore", "-q", "--", ".env").returncode != 0:
+            raise SetupError(
+                "won't create .env, because git doesn't ignore it. Check .gitignore for a line like !.env."
+            )
         write_text(path, join_lines([f"{key}=" for key in expected.ENV_KEYS], "\n"), mode=0o600)
 
     return [Change(".env", "create .env with empty values", apply)]

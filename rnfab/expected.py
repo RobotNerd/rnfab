@@ -128,7 +128,7 @@ RETIRED_SETTINGS = {
     "worker_timeout_minutes": "Delete the key. Nothing reads it.",
 }
 
-# Retired settings whose value has to move to .env first, so setup leaves them for the developer.
+# Retired settings whose value has to move to .env first. Setup stops until the developer has moved it.
 RETIRED_SETTINGS_TO_MOVE = ("notify.channels.chat_id",)
 
 # The Kaneo columns a project needs, in this order. `planned` and `archived` are built-in statuses, not columns.

@@ -15,11 +15,11 @@ DOC_NAMES = ("commit-conventions.md", "documentation-style.md", "review-policy.m
 DOCS_FOLDER = "docs/guidelines"
 
 ANSWERS = {
+    "format_command": "",
     "kaneo": {"project_slug": "EX", "url": "https://kaneo.example.com", "workspace_id": "workspace-1"},
+    "lint_command": "ruff check .",
     "outline": {"url": "https://outline.example.com"},
     "test_command": "pytest",
-    "lint_command": "ruff check .",
-    "format_command": "",
 }
 
 OLD_CONFIG = """\
@@ -206,9 +206,14 @@ def test_folder_is_moved_and_cleaned_when_a_repo_has_the_old_layout(tmp_path):
     new = (repo / ".rnfab/config.toml").read_text()
     old = OLD_CONFIG.splitlines()
     differing = [line for line in new.splitlines() if line not in old]
-    assert differing == ['throwaway_test_dir = ".rnfab/local/throwaway-tests"', 'workspace_id = "workspace-1"']
+    assert differing == [
+        'lint_command = "ruff check ."',
+        'throwaway_test_dir = ".rnfab/local/throwaway-tests"',
+        'workspace_id = "workspace-1"',
+    ]
     removed = [line for line in old if line not in new.splitlines()]
     assert removed == [
+        'lint_command = ""',
         "# Retired.",
         "tick_interval_minutes = 5",
         'throwaway_test_dir = ".sdlc/local/throwaway-tests"',
@@ -279,8 +284,9 @@ def test_only_the_missing_key_is_added_when_a_repo_is_partly_updated(tmp_path):
         },
     )
 
-    first = setup_files(repo)
-    second = setup_files(repo)
+    answers = {**ANSWERS, "lint_command": ""}
+    first = setup_files(repo, answers=answers)
+    second = setup_files(repo, answers=answers)
 
     assert [change["change"] for change in changes_of(first)] == ["add kaneo.workspace_id to .rnfab/config.toml"]
     updated = (repo / ".rnfab/config.toml").read_text()
@@ -392,17 +398,97 @@ def test_the_config_is_kept_when_a_table_cannot_take_a_new_key(tmp_path):
     assert (repo / ".rnfab/config.toml").read_bytes() == before
 
 
-def test_the_chat_id_setting_is_left_and_named_when_a_config_still_sets_it(tmp_path):
+def test_exit_1_naming_the_key_and_where_it_goes_when_a_config_still_sets_the_chat_id(tmp_path):
     config = OLD_CONFIG.replace(".sdlc/local", ".rnfab/local") + (
         '\n[notify]\nenabled = true\n\n[[notify.channels]]\nchat_id = "123"\nrole = "failover"\ntype = "telegram"\n'
+    )
+    repo = make_repo(tmp_path, files={".rnfab/config.toml": config})
+    before = snapshot(repo)
+
+    result = setup_files(repo)
+
+    assert result.returncode == 1
+    assert "notify.channels.chat_id" in result.stderr
+    assert "TELEGRAM_CHAT_ID" in result.stderr
+    assert snapshot(repo) == before
+    assert not (repo / ".env").exists()
+
+
+def test_exit_1_and_no_env_when_gitignore_unignores_env(tmp_path):
+    repo = make_repo(tmp_path, files={".gitignore": ".env\n!.env\n"})
+
+    result = setup_files(repo)
+
+    assert result.returncode == 1
+    assert ".env" in result.stderr
+    assert not (repo / ".env").exists()
+
+
+def test_exit_1_when_an_untracked_file_exists_and_git_hides_untracked_files(tmp_path):
+    repo = make_repo(tmp_path, branch="main")
+    git(repo, "config", "status.showUntrackedFiles", "no")
+    (repo / "notes.txt").write_text("mine\n")
+    before = snapshot(repo)
+
+    result = setup_files(repo)
+
+    assert result.returncode == 1
+    assert "uncommitted" in result.stderr
+    assert snapshot(repo) == before
+
+
+def test_config_bytes_outside_the_edits_stay_when_the_config_uses_crlf_and_has_no_final_newline(tmp_path):
+    config = (
+        'config_version = 1\nbranch_prefix = "ex-"\nformat_command = ""\nlint_command = ""\nremote = "origin"\n'
+        'test_command = ""\nthrowaway_test_dir = ".sdlc/local/t"  # kept in .sdlc/ for now\n\n'
+        '[kaneo]\nproject_id = "p"\nproject_slug = "EX"\nurl = "https://kaneo.example.com"\n\n'
+        '[outline]\ncollection_id = "c"\nurl = "https://outline.example.com"'
+    ).replace("\n", "\r\n")
+    repo = make_repo(tmp_path, files={".rnfab/config.toml": config})
+
+    result = setup_files(repo, answers={**ANSWERS, "lint_command": "", "test_command": ""})
+
+    assert result.returncode == 0, result.stderr
+    expected_text = config.replace('".sdlc/local/t"', '".rnfab/local/t"').replace(
+        'url = "https://kaneo.example.com"\r\n', 'url = "https://kaneo.example.com"\r\nworkspace_id = "workspace-1"\r\n'
+    )
+    assert (repo / ".rnfab/config.toml").read_bytes() == expected_text.encode()
+
+
+def test_exit_1_naming_the_answer_when_a_required_answer_is_empty(tmp_path):
+    repo = make_repo(tmp_path)
+    answers = {**ANSWERS, "kaneo": {**ANSWERS["kaneo"], "url": ""}}
+
+    result = setup_files(repo, answers=answers)
+
+    assert result.returncode == 1
+    assert "kaneo.url" in result.stderr
+    assert not (repo / ".rnfab").exists()
+
+
+def test_an_empty_field_is_filled_when_an_answer_gives_its_value(tmp_path):
+    config = OLD_CONFIG.replace(".sdlc/local", ".rnfab/local").replace(
+        'url = "https://outline.example.com"', 'url = ""  # set me'
     )
     repo = make_repo(tmp_path, files={".rnfab/config.toml": config})
 
     result = setup_files(repo)
 
     assert result.returncode == 0, result.stderr
-    assert 'chat_id = "123"' in (repo / ".rnfab/config.toml").read_text()
-    assert any("chat_id" in note for note in json.loads(result.stdout)["notes"])
+    assert tomllib.loads((repo / ".rnfab/config.toml").read_text())["outline"]["url"] == "https://outline.example.com"
+    assert 'url = "https://outline.example.com"  # set me\n' in (repo / ".rnfab/config.toml").read_text()
+
+
+def test_exit_1_when_an_existing_required_field_is_empty_and_no_answer_fills_it(tmp_path):
+    config = OLD_CONFIG.replace(".sdlc/local", ".rnfab/local").replace(
+        'url = "https://outline.example.com"', 'url = ""'
+    )
+    repo = make_repo(tmp_path, files={".rnfab/config.toml": config})
+
+    result = setup_files(repo, answers={})
+
+    assert result.returncode == 1
+    assert "outline.url" in result.stderr
 
 
 def test_exit_1_when_the_answers_name_an_unknown_key(tmp_path):

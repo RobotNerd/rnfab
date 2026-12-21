@@ -8,10 +8,10 @@ default changes. Changes no doc: the `setup` skill edits them.
 import argparse
 import hashlib
 import json
-import os
 import sys
 
 from rnfab import expected
+from rnfab.atomic_write import write_file_atomically
 from rnfab.config import ConfigError, find_repo_root
 from rnfab.validate import split_sections
 
@@ -147,11 +147,5 @@ def record_decision(root, doc, section, decision):
 
 
 def write_decisions(path, decisions):
-    """Write the file whole: to a new file first, then over the old one, so a failure leaves the old content."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_name(f"{path.name}.rnfab-tmp")
     ordered = {name: dict(sorted(sections.items())) for name, sections in sorted(decisions.items())}
-    descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o644)
-    with os.fdopen(descriptor, "wb") as handle:
-        handle.write((json.dumps(ordered, indent=2) + "\n").encode("utf-8"))
-    temporary.replace(path)
+    write_file_atomically(path, (json.dumps(ordered, indent=2) + "\n").encode("utf-8"))
