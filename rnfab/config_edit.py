@@ -10,6 +10,7 @@ import tomllib
 
 HEADER_PATTERN = re.compile(r"^\s*(\[\[?)\s*([^\[\]]+?)\s*\]\]?\s*(#.*)?$")
 KEY_PATTERN = re.compile(r"""^\s*([A-Za-z0-9_-]+|"[^"]*"|'[^']*')\s*=""")
+STRING_VALUE_PATTERN = re.compile(r"""^(\s*[^=]+=\s*)(?:"(?:[^"\\]|\\.)*"|'[^']*')""")
 
 
 class ConfigEditError(Exception):
@@ -105,6 +106,38 @@ def add_keys(lines, config, additions):
                 lines.pop()
             lines.extend(([""] if lines else []) + [f"[{table}]", *new_lines])
     return lines
+
+
+def set_string_values(lines, config, updates):
+    """Return the lines with each (table, key, value) set. A key the file has changes in place, and any other is added.
+
+    `table` is "" for the top of the file. A key's comment and the lines around it stay.
+    """
+    additions = []
+    for table, key, value in updates:
+        owner = config.get(table) if table else config
+        if not isinstance(owner, dict) or key not in owner:
+            additions.append((table, key, value))
+            continue
+        header_index = find_table(lines, table) if table else None
+        if table and header_index is None:
+            raise ConfigEditError(f"can't change {key} in {table}, which isn't written as a [{table}] table")
+        start, end = body_range(lines, header_index)
+        for index in range(start, end):
+            match = KEY_PATTERN.match(lines[index])
+            if match and match.group(1).strip("\"'") == key:
+                lines = [*lines[:index], replace_string_value(lines[index], key, value), *lines[index + 1 :]]
+                break
+        else:
+            raise ConfigEditError(f"can't find {key} to update it")
+    return add_keys(lines, config, additions) if additions else list(lines)
+
+
+def replace_string_value(line, key, value):
+    changed = STRING_VALUE_PATTERN.sub(lambda match: match.group(1) + json.dumps(value), line, count=1)
+    if changed == line and json.dumps(value) not in line:
+        raise ConfigEditError(f"can't change {key}, whose value isn't written as text")
+    return changed
 
 
 def replace_in_key_line(lines, key, old, new):
