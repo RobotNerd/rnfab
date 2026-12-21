@@ -572,10 +572,27 @@ def test_no_problem_when_a_doc_with_no_required_section_is_missing(repo):
     assert doctor(repo).returncode == 0
 
 
-def test_a_heading_inside_a_code_block_is_not_a_section(repo):
+@pytest.mark.parametrize("fence", ["```", "~~~", "````"])
+def test_a_heading_inside_a_code_block_is_not_a_section(repo, fence):
     path = repo / expected.GUIDELINES_FOLDER / "review-policy.md"
-    path.write_text("# Review policy\n\n```markdown\n## Severity\n```\n")
+    path.write_text(f"# Review policy\n\n{fence}markdown\n## Severity\n{fence}\n")
 
     finding = only_finding(doctor(repo), "problems")
 
     assert "`Severity`" in finding["detail"]
+
+
+@pytest.mark.parametrize("fence", ["```", "~~~"])
+def test_a_longer_or_different_fence_line_inside_a_block_does_not_end_it(repo, fence):
+    other = "~~~" if fence == "```" else "```"
+    path = repo / expected.GUIDELINES_FOLDER / "review-policy.md"
+    path.write_text(f"# Review policy\n\n{fence}markdown\n{other}\n## Severity\n{fence}\n")
+
+    assert "`Severity`" in only_finding(doctor(repo), "problems")["detail"]
+
+
+def test_a_heading_after_a_closed_tilde_block_is_a_section(repo):
+    path = repo / expected.GUIDELINES_FOLDER / "review-policy.md"
+    path.write_text("# Review policy\n\n~~~markdown\nexample\n~~~\n\n## Severity\n\ntext\n")
+
+    assert doctor(repo).returncode == 0

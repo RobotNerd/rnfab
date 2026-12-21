@@ -118,6 +118,16 @@ def test_unknown_blocker_is_named_when_blocked_by_cites_a_missing_id(tmp_path):
     assert error_lines(result) == ["a: unknown-blocker: missing-id"]
 
 
+@pytest.mark.parametrize("fence", ["```", "~~~", "````"])
+def test_a_section_heading_inside_a_fenced_example_does_not_satisfy_the_section(tmp_path, fence):
+    description = GOOD_DESCRIPTION.replace("## Notes\nNone\n", f"{fence}markdown\n## Notes\nNone\n{fence}\n")
+
+    result = run_validator(tmp_path, [task("a", description=description)])
+
+    assert result.returncode == 1
+    assert "a: missing-section: Notes" in error_lines(result)
+
+
 @pytest.mark.parametrize("section", ["Description", "Acceptance criteria", "Testing strategy", "Notes"])
 def test_missing_section_is_named_when_a_task_lacks_it(tmp_path, section):
     description = GOOD_DESCRIPTION.replace(f"## {section}\n", "")
