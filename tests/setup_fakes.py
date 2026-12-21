@@ -101,7 +101,7 @@ class FakeKaneo(FakeServer):
         return project
 
     def add_column(self, project_id, slug):
-        column = {"id": f"column-{project_id}-{slug}", "slug": slug, "isFinal": slug == "done"}
+        column = {"id": f"column-{project_id}-{slug}", "isFinal": slug == "done", "slug": slug}
         self.columns[project_id].append(column)
         return column
 
@@ -169,7 +169,7 @@ class FakeOutline(FakeServer):
     def add_collection(self, name, titles=()):
         collection = {"id": UUID_TEXT.format(len(self.collections) + 1), "name": name}
         self.collections[collection["id"]] = collection
-        self.documents[collection["id"]] = [{"id": f"doc-{title}", "title": title, "children": []} for title in titles]
+        self.documents[collection["id"]] = [{"children": [], "id": f"doc-{title}", "title": title} for title in titles]
         return collection
 
     def route(self, method, path, body):
@@ -186,7 +186,7 @@ class FakeOutline(FakeServer):
         if path == "/api/collections.documents":
             return 200, {"data": self.documents[body["id"]]}
         if path == "/api/documents.create":
-            document = {"id": f"doc-{body['title']}", "title": body["title"], "children": []}
+            document = {"children": [], "id": f"doc-{body['title']}", "title": body["title"]}
             self.documents[body["collectionId"]].append(document)
             return 200, {"data": document}
         return 404, {"error": "not_found"}

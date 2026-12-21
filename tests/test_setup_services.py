@@ -51,11 +51,11 @@ def make_repo(tmp_path, kaneo, outline, project_id="", workspace_id=WORKSPACE_ID
     (repo / ".rnfab").mkdir(parents=True)
     subprocess.run(["git", "init", "--quiet"], check=True, cwd=repo)
     config = CONFIG.format(
-        project_id=project_id,
-        kaneo_url=kaneo.url,
-        workspace_id=workspace_id,
         collection_id=collection_id,
+        kaneo_url=kaneo.url,
         outline_url=outline.url,
+        project_id=project_id,
+        workspace_id=workspace_id,
     )
     (repo / ".rnfab/config.toml").write_text(config)
     (repo / ".env").write_text(f"KANEO_API_KEY={KANEO_KEY}\nOUTLINE_API_KEY={OUTLINE_KEY}\n")
@@ -251,3 +251,44 @@ def test_an_unrelated_toml_date_is_kept_when_setup_saves_the_ids(tmp_path, kaneo
     assert result.returncode == 0, result.stderr
     assert "last_update = 2026-01-01\n" in path.read_text()
     assert config_of(repo)["kaneo"]["project_id"] == next(iter(kaneo.projects))
+
+
+def test_it_stops_when_the_configured_project_has_another_slug(tmp_path, kaneo, outline):
+    other = kaneo.add_project("DIFFERENT", expected.KANEO_COLUMNS)
+    repo = make_repo(tmp_path, kaneo, outline, project_id=other["id"])
+    before = (repo / ".rnfab/config.toml").read_text()
+
+    result = rnfab(repo, "setup", "services")
+
+    assert result.returncode == 1
+    assert "DIFFERENT" in result.stderr and "kaneo.project_slug" in result.stderr
+    assert kaneo.changes() == [] and outline.changes() == []
+    assert (repo / ".rnfab/config.toml").read_text() == before
+
+
+@pytest.mark.parametrize(
+    ("key", "old", "new"),
+    [
+        ("kaneo.project_id", 'project_id = ""', "project_id = 0"),
+        ("kaneo.project_slug", 'project_slug = "EX"', "project_slug = 5"),
+        ("kaneo.url", 'url = "{kaneo}"', "url = 7"),
+        ("kaneo.workspace_id", 'workspace_id = "workspace-1"', "workspace_id = false"),
+        ("outline.collection_id", 'collection_id = ""', "collection_id = []"),
+        ("outline.url", 'url = "{outline}"', "url = 1.5"),
+    ],
+)
+def test_it_stops_and_names_the_key_when_a_setting_is_not_a_string(tmp_path, kaneo, outline, key, old, new):
+    repo = make_repo(tmp_path, kaneo, outline)
+    path = repo / ".rnfab/config.toml"
+    text = path.read_text()
+    old = old.format(kaneo=kaneo.url, outline=outline.url)
+    assert old in text
+    path.write_text(text.replace(old, new))
+    before = path.read_text()
+
+    result = rnfab(repo, "setup", "services")
+
+    assert result.returncode == 1
+    assert key in result.stderr and "must be a string" in result.stderr
+    assert kaneo.requests == [] and outline.requests == []
+    assert path.read_text() == before

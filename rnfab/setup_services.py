@@ -2,7 +2,7 @@
 
 It reads both services first, and stops before any change when a configured id isn't there. Each id is saved as
 soon as it is known, so a rerun after a failure finds what the first run made. It deletes only the default columns
-of a project it creates in the run. Prints {"dry_run", "changes", "message"} as JSON on stdout. Exits 1 on an error,
+of a project it creates in the run. Prints {"changes", "dry_run", "message"} as JSON on stdout. Exits 1 on an error,
 with the reason on stderr.
 """
 
@@ -102,7 +102,7 @@ def main(argv=None, start=None):
         message = f"{count} {plural} would be made"
     else:
         message = f"{count} {plural} made"
-    print(json.dumps({"dry_run": arguments.dry_run, "changes": run.changes, "message": message}, indent=2))
+    print(json.dumps({"changes": run.changes, "dry_run": arguments.dry_run, "message": message}, indent=2))
     print(f"rnfab setup services: {message}", file=sys.stderr)
     return code
 
@@ -123,12 +123,7 @@ def execute(root, arguments, run):
     if text is None:
         raise SetupError(f"{CONFIG_PATH} doesn't exist; run `rnfab setup files` first")
     config = parse(text, CONFIG_PATH)
-    settings = {key: lookup(config, key) or "" for key in ("kaneo.project_id", "kaneo.project_slug", "kaneo.url")}
-    settings.update({key: lookup(config, key) or "" for key in ("kaneo.workspace_id", "outline.collection_id")})
-    settings["outline.url"] = lookup(config, "outline.url") or ""
-    missing = [key for key in ("kaneo.project_slug", "kaneo.url", "outline.url") if not settings[key]]
-    if missing:
-        raise SetupError(f"{', '.join(missing)} isn't set in {CONFIG_PATH}")
+    settings = read_settings(config)
     env_path = find_env_path(root)
     secrets = load_env(env_path)
     kaneo = KaneoApi(settings["kaneo.url"], require_secret(secrets, "KANEO_API_KEY", env_path))
@@ -163,6 +158,28 @@ def execute(root, arguments, run):
     ensure_spec_folder(outline, run, collection["id"], is_new_collection)
 
 
+def read_settings(config):
+    """Return the settings setup reads, each as a string, with "" for an id that isn't set yet."""
+    settings = {}
+    for key in ("kaneo.project_id", "kaneo.project_slug", "kaneo.url", "kaneo.workspace_id"):
+        settings[key] = string_setting(config, key)
+    for key in ("outline.collection_id", "outline.url"):
+        settings[key] = string_setting(config, key)
+    missing = [key for key in ("kaneo.project_slug", "kaneo.url", "outline.url") if not settings[key]]
+    if missing:
+        raise SetupError(f"{', '.join(missing)} isn't set in {CONFIG_PATH}")
+    return settings
+
+
+def string_setting(config, key):
+    value = lookup(config, key)
+    if value is None:
+        return ""
+    if not isinstance(value, str):
+        raise SetupError(f"{key} in {CONFIG_PATH} must be a string, not {type(value).__name__}, so nothing was created")
+    return value
+
+
 def find_project(kaneo, settings):
     """Return the project the config names, or None when it has none yet. Raises when its id isn't in Kaneo."""
     project_id, workspace_id = settings["kaneo.project_id"], settings["kaneo.workspace_id"]
@@ -175,6 +192,11 @@ def find_project(kaneo, settings):
             raise SetupError(
                 f"Kaneo has no project with the id {project_id} (kaneo.project_id), so nothing was created"
             ) from None
+        if project["slug"] != settings["kaneo.project_slug"]:
+            raise SetupError(
+                f"the Kaneo project {project_id} (kaneo.project_id) has the slug {project['slug']}, "
+                f"not {settings['kaneo.project_slug']} (kaneo.project_slug), so nothing was created"
+            )
         if workspace_id and project["workspaceId"] != workspace_id:
             raise SetupError(
                 f"the Kaneo project {project_id} is in the workspace {project['workspaceId']}, not {workspace_id} "
