@@ -113,7 +113,7 @@ def pinned_model(name, text):
     return None
 
 
-@pytest.mark.parametrize("name", ("draw", "groom", "plan", "work"))
+@pytest.mark.parametrize("name", ("draw", "groom", "plan", "setup", "work"))
 def test_skill_is_short_with_valid_frontmatter(name):
     text = (ROOT / f"skills/{name}/SKILL.md").read_text()
     match = re.match(r"---\n(.*?)\n---\n", text, re.DOTALL)
@@ -131,6 +131,7 @@ def test_only_the_v3_skills_exist():
         "draw",
         "groom",
         "plan",
+        "setup",
         "work",
     ]
 
@@ -260,7 +261,7 @@ def test_install_steps_link_the_skills_where_the_runtime_reads_them(tmp_path, ru
             subprocess.run(["/bin/sh", "-c", step], env={"HOME": str(tmp_path), "PATH": "/usr/bin:/bin"}, check=True)
 
     linked = tmp_path / skills_dir / "rnfab"
-    for name in ("groom", "plan", "work"):
+    for name in ("groom", "plan", "setup", "work"):
         assert (linked / name / "SKILL.md").is_file()
     assert (linked / "work/../capabilities.md").is_file()
     assert (linked / "capabilities.md").is_file()

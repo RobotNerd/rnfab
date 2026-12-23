@@ -41,7 +41,7 @@ PLUGIN_OPTIONS = {"kaneo_url": "kaneo.url", "outline_url": "outline.url"}
 MCP_SERVERS = {"kaneo": ("kaneo.url", "/api/mcp"), "outline": ("outline.url", "/mcp")}
 
 # The skills the plugin ships, which are the folders in skills/. A skills link has to lead to all of them.
-SHIPPED_SKILLS = ("draw", "groom", "plan", "work")
+SHIPPED_SKILLS = ("draw", "groom", "plan", "setup", "work")
 
 # Where each runtime reads skills from, and the clone the link points into, all under the home folder.
 CODEX_SKILLS_LINK = ".agents/skills/rnfab"
