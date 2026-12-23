@@ -1,8 +1,10 @@
-"""The files group: compare a repo's config, .gitignore, AGENTS.md, CLAUDE.md, and guideline docs with what's expected.
+"""The files group: compare a repo's config, .gitignore, .env keys, settings, AGENTS.md, CLAUDE.md, and guideline docs
+with what's expected.
 
 Reads only the repo's files and asks git what it tracks. It makes no network request and changes nothing.
 """
 
+import json
 import subprocess
 import tomllib
 from pathlib import Path
@@ -10,6 +12,7 @@ from pathlib import Path
 from rnfab import expected, guideline_review
 from rnfab.config import CONFIG_PATH, LEGACY_CONFIG_PATH, SUPPORTED_CONFIG_VERSION, lookup
 from rnfab.doctor_checks import Findings
+from rnfab.env import find_env_path, key_of
 from rnfab.validate import split_sections
 
 NAME = "files"
@@ -35,6 +38,8 @@ def check_files(repo_root):
     check_config(repo_root, findings)
     check_ignore_lines(repo_root, findings)
     check_env_not_tracked(repo_root, findings)
+    check_retired_env_keys(repo_root, findings)
+    check_allow_list(repo_root, findings)
     check_agents_files(repo_root, findings)
     check_guideline_sections(repo_root, findings)
     check_guideline_review(repo_root, findings)
@@ -198,6 +203,65 @@ def check_env_not_tracked(repo_root, findings):
             ".env is tracked by git, so its secrets are committed",
             "Run `git rm --cached .env`, commit, and rotate every key in it.",
         )
+
+
+def check_retired_env_keys(repo_root, findings):
+    """Warn for each retired key still in .env. Reads only the key names, so no value is printed."""
+    try:
+        lines = find_env_path(repo_root).read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return
+    present = {key_of(line) for line in lines}
+    for key in expected.RETIRED_ENV_KEYS:
+        if key in present:
+            findings.warning(
+                "env-retired-key",
+                f"{key} is set in .env, and nothing reads it",
+                f"Delete the `{key}` line from .env. rnfab never changes .env.",
+            )
+
+
+def find_allow_list(document):
+    """Return the settings document's permissions.allow list, or None when it has none."""
+    permissions = document.get("permissions") if isinstance(document, dict) else None
+    allow = permissions.get("allow") if isinstance(permissions, dict) else None
+    return allow if isinstance(allow, list) else None
+
+
+def check_allow_list(repo_root, findings):
+    """Warn about the commands the allow list lacks, and the ones it still allows that no longer exist.
+
+    A repo with no settings file, or one with no allow list, doesn't ask for the commands, so it has nothing to check.
+    """
+    path = repo_root / expected.SETTINGS_FILE
+    if not path.is_file():
+        return
+    try:
+        document = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
+        findings.warning(
+            "settings-allow",
+            f"{expected.SETTINGS_FILE} can't be read as JSON: {reason(error)}",
+            "Fix the file, so `rnfab setup` can check its allow list.",
+        )
+        return
+    allow = find_allow_list(document)
+    if allow is None:
+        return
+    for entry in expected.ALLOW_ENTRIES:
+        if entry not in allow:
+            findings.warning(
+                "settings-allow",
+                f"`{entry}` is not in the allow list of {expected.SETTINGS_FILE}",
+                f"Add `{entry}` to permissions.allow; `rnfab setup files` can.",
+            )
+    for entry in expected.RETIRED_ALLOW_ENTRIES:
+        if entry in allow:
+            findings.warning(
+                "settings-allow",
+                f"`{entry}` is in the allow list of {expected.SETTINGS_FILE}, and its command is gone",
+                f"Delete `{entry}` from permissions.allow; `rnfab setup files` can.",
+            )
 
 
 def reason(error):

@@ -53,9 +53,13 @@ In each repo, start the `setup` skill: `/rnfab:setup` in Claude Code, `$rnfab:se
 
 * Moves `.sdlc/` to `.rnfab/`, scratch files included, and changes the `.gitignore` line and `throwaway_test_dir` to match. `rnfab setup files` does it.
 * Deletes the `[time_tracking]` section, `tick_interval_minutes`, and `worker_timeout_minutes` from the config. `rnfab setup files` does it, and `rnfab doctor --files` reports each as a retired setting.
-* Removes `KIMAI_API_TOKEN` from `.env.example`. A line in your own `.env` does no harm, and `.env` is never changed.
+* Removes `KIMAI_API_TOKEN` from `.env.example`. `rnfab setup files` does it. It never changes `.env`, so `rnfab doctor --files` warns, naming the key and never its value, when `.env` still sets it. Delete the line yourself.
 * Moves a repo's rules from `CLAUDE.md` to `AGENTS.md`, and leaves `CLAUDE.md` with the one line `@AGENTS.md`. The skill does it.
-* Checks that the config sets the Kaneo and Outline keys the commands read, and that `.env` sets `KANEO_API_KEY` and `OUTLINE_API_KEY`. `rnfab doctor --files` and `rnfab doctor --kaneo` report them.
+* Checks that the config sets the Kaneo and Outline keys the commands read. `rnfab doctor --files` reports each missing one.
+* Checks that `.env` sets `KANEO_API_KEY` and `OUTLINE_API_KEY`. `rnfab doctor --kaneo` and `rnfab doctor --outline` report a key that is missing or refused, once the repo's service ids are set. Before then, the skill's dry run of `rnfab setup services` fails naming the missing key, and the skill waits while you add it to `.env`.
+* Adds the commands the skills run to the allow list in the repo's `.claude/settings.json`, and removes the entries for commands that are gone. `rnfab setup files` does it, and `rnfab doctor --files` reports each entry it would change. A repo with no allow list is left as it is.
+* Asks whether to set `stop_hook` back to `true` under `[notify]`, when the config has `false`. The skill does it.
+* Checks that no batch is in flight before it changes the repo. The skill does it.
 * Creates the `tier-s`, `tier-m`, and `tier-l` labels in the Kaneo workspace. `rnfab setup services` does it.
 * Adds the guideline docs and sections a repo lacks. The skill reviews each with you, one section at a time.
 
@@ -131,9 +135,9 @@ rnfab doctor --machine
 
 Each repo's config and keys are checked by `rnfab doctor`, which the `setup` skill runs. `open_pr_cap` is optional, and the README's `Config keys` section describes it.
 
-## Allow the rnfab commands in settings
+## Allow the rnfab commands in your user settings
 
-Where a settings file lists the commands the skills run, add these entries. This applies to your user settings and to a repo's `.claude/settings.json`. Neither `rnfab setup` nor `rnfab doctor` checks it.
+A repo's `.claude/settings.json` is updated by `rnfab setup files`. Where your user settings list the commands the skills run, add these entries:
 
 * `Bash(rnfab kaneo *)`
 * `Bash(rnfab notify *)`
@@ -175,7 +179,7 @@ Delete an entry that allows `python3 */lib/notify.py *`, `rnfab next-batch`, or 
 
 ## Remove the scheduled runs
 
-Earlier versions ran three T3 Code schedules, `rnfab tick`, `rnfab watchdog`, and `rnfab digest`, and the commands `rnfab next-batch` and `rnfab digest`. They are gone: `work` no longer takes a tick, and `rnfab notify` refuses the `DIGEST` kind. Do this once per machine that set them up. Skip it where none were. The `setup` skill deletes `tick_interval_minutes` and `worker_timeout_minutes` from each repo's config.
+Earlier versions ran three T3 Code schedules, `rnfab tick`, `rnfab watchdog`, and `rnfab digest`, and the commands `rnfab next-batch` and `rnfab digest`. They are gone: `work` no longer takes a tick, and `rnfab notify` refuses the `DIGEST` kind. Do this once per machine that set them up. Skip it where none were. `rnfab setup files` deletes `tick_interval_minutes` and `worker_timeout_minutes` from each repo's config, and the `setup` skill asks whether to set `stop_hook` back to `true`.
 
 1. In T3 Code, in each project that had them, delete the three schedules. Send this in any thread of the project:
 
