@@ -10,6 +10,7 @@
       "Bash(.venv/bin/ruff format --check . *)",
       "Bash(rnfab kaneo *)",
       "Bash(rnfab notify *)",
+      "Bash(rnfab preflight *)",
       "mcp__plugin_rnfab_kaneo__attach_label_to_task",
       "mcp__plugin_rnfab_kaneo__create_task",
       "mcp__plugin_rnfab_kaneo__create_task_comment",

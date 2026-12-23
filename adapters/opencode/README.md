@@ -33,10 +33,10 @@ machine. It needs OpenCode 2. Install the `rnfab` command first, as in the repo'
 5. Check that OpenCode finds them. This makes no model call:
 
    ```bash
-   opencode api GET /api/skill | grep -oE '"id": ?"(draw|groom|plan|work)"' | sort -u
+   opencode api GET /api/skill | grep -oE '"id": ?"(draw|groom|plan|setup|work)"' | sort -u
    ```
 
-   A good result has one line each for `draw`, `groom`, `plan`, and `work`. The server loads
+   A good result has one line each for `draw`, `groom`, `plan`, `setup`, and `work`. The server loads
    skills after it starts, so if the result is empty, run the command again.
 
 ## Add the MCP servers

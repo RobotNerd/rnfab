@@ -27,7 +27,7 @@ Install the `rnfab` command first, as in the repo's `README.md`.
 4. Check that Codex finds them. This prints the prompt input, with no sign-in and no model call:
 
    ```bash
-   codex debug prompt-input | grep -oE 'rnfab:(draw|groom|plan|work)' | sort -u
+   codex debug prompt-input | grep -oE 'rnfab:(draw|groom|plan|setup|work)' | sort -u
    ```
 
    A good result:
@@ -36,6 +36,7 @@ Install the `rnfab` command first, as in the repo's `README.md`.
    rnfab:draw
    rnfab:groom
    rnfab:plan
+   rnfab:setup
    rnfab:work
    ```
 

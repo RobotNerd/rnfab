@@ -54,6 +54,7 @@ Outline. For what it doesn't cover, it's `spec/PRD v3: sdlc-llm`.
 - Committed files never cite tracker items: no task keys, epic keys, or spec ids.
 - `.tmp/prompts.md` is the developer's private scratch pad. Don't read it or act on it.
 - Never read `.env`. Only scripts read secrets.
+- A change to what a repo needs, such as a config key, an ignore line, a Kaneo column or label, or a required guideline section, also changes the expected state in `rnfab/expected.py`, which `rnfab doctor` and `rnfab setup` read.
 
 ## Things agents get wrong
 

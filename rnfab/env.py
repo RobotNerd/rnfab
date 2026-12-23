@@ -54,6 +54,14 @@ def git_setting(git_dir, name, *options):
     return subprocess.run(command, capture_output=True, check=False, text=True).stdout.strip()
 
 
+def key_of(line):
+    """Return the key a .env line sets, or None for a blank line or a comment. Never reads the value."""
+    line = line.strip()
+    if not line or line.startswith("#"):
+        return None
+    return line.removeprefix("export ").partition("=")[0].strip()
+
+
 def load_env(path, environ=None):
     """Return the file's values overlaid with the environment's.
 

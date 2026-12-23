@@ -540,6 +540,32 @@ def test_exit_1_and_nothing_changes_when_env_example_is_a_link(tmp_path):
     assert snapshot(repo) == before
 
 
+@pytest.mark.parametrize("arguments", [(), ("--dry-run",)])
+@pytest.mark.parametrize("linked", [".claude/settings.json", ".claude"])
+def test_exit_1_and_nothing_changes_when_the_settings_file_or_its_folder_is_a_link(tmp_path, arguments, linked):
+    repo = make_repo(tmp_path, files={".gitignore": ".env\n.rnfab/local/\n"})
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    private = '{"permissions": {"allow": []}, "env": {"TOKEN": "private"}}\n'
+    if linked == ".claude":
+        (outside / "settings.json").write_text(private)
+        (repo / ".claude").symlink_to(outside)
+    else:
+        (outside / "shared.json").write_text(private)
+        (repo / ".claude").mkdir()
+        (repo / ".claude/settings.json").symlink_to(outside / "shared.json")
+    before = snapshot(repo)
+    outside_before = snapshot(outside)
+
+    result = setup_files(repo, *arguments)
+
+    assert result.returncode == 1
+    assert linked in result.stderr
+    assert (repo / linked).is_symlink()
+    assert snapshot(repo) == before
+    assert snapshot(outside) == outside_before
+
+
 def test_a_dangling_env_link_stays_when_setup_runs(tmp_path):
     repo = make_repo(tmp_path)
     (repo / ".env").symlink_to("nowhere/.env")
@@ -793,3 +819,40 @@ def test_exit_1_and_the_config_is_kept_when_its_folder_cannot_be_written(tmp_pat
     assert result.returncode == 1
     assert names == ["config.toml"]
     assert snapshot(repo) == before
+
+
+ALLOW_ENTRIES = ["Bash(rnfab kaneo *)", "Bash(rnfab notify *)", "Bash(rnfab preflight *)"]
+
+
+def test_allow_entries_are_added_and_retired_ones_removed_when_the_allow_list_is_out_of_date(tmp_path):
+    allow = '["Bash(git *)", "Bash(rnfab digest *)", "Bash(rnfab kaneo *)"]'
+    settings = f'{{\n\t"permissions": {{\n\t\t"allow": {allow}\n\t}}\n}}\n'
+    repo = make_repo(tmp_path, files={".claude/settings.json": settings})
+
+    first = setup_files(repo, answers={**ANSWERS, "kaneo": {**ANSWERS["kaneo"], "project_id": "p"}})
+    second = setup_files(repo, answers=None)
+
+    assert first.returncode == 0, first.stderr
+    text = (repo / ".claude/settings.json").read_text()
+    assert json.loads(text)["permissions"]["allow"] == ["Bash(git *)", "Bash(rnfab kaneo *)", *ALLOW_ENTRIES[1:]]
+    assert text.startswith('{\n\t"permissions"')
+    assert text.endswith("}\n")
+    assert [change["change"] for change in changes_of(first) if change["file"] == ".claude/settings.json"] == [
+        "remove Bash(rnfab digest *) in .claude/settings.json",
+        "add Bash(rnfab notify *) in .claude/settings.json",
+        "add Bash(rnfab preflight *) in .claude/settings.json",
+    ]
+    assert not [change for change in changes_of(second) if change["file"] == ".claude/settings.json"]
+
+
+@pytest.mark.parametrize("settings", [None, "{}", '{"permissions": {}}', "{ nope"])
+def test_settings_are_untouched_when_there_is_no_allow_list_to_complete(tmp_path, settings):
+    files = {} if settings is None else {".claude/settings.json": settings}
+    repo = make_repo(tmp_path, files=files)
+
+    result = setup_files(repo)
+
+    assert result.returncode == 0, result.stderr
+    assert not [change for change in changes_of(result) if change["file"] == ".claude/settings.json"]
+    assert ((repo / ".claude/settings.json").read_text() if settings is not None else None) == settings
+    assert (repo / ".claude/settings.json").exists() is (settings is not None)
