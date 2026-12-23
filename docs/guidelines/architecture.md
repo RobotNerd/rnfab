@@ -24,7 +24,7 @@ Tasks live in Kaneo. Specs and questions docs live in Outline. Each project's re
 
 | Component | Role |
 |-----------|------|
-| Skills (`skills/<name>/SKILL.md`) | Judgment. `plan` turns an idea into tasks, `groom` reviews the backlog, `work` implements a batch of tasks, has it reviewed, and opens its pull request, and `draw` makes a diagram. Each states its goal, its hard rules, and when to stop. |
+| Skills (`skills/<name>/SKILL.md`) | Judgment. `plan` turns an idea into tasks, `groom` reviews the backlog, `work` implements a batch of tasks, has it reviewed, and opens its pull request, `setup` configures a repo or brings it up to date, and `draw` makes a diagram. Each states its goal, its hard rules, and when to stop. |
 | Capability table (`skills/capabilities.md`) | Maps each capability a skill names, such as starting a child thread, to its tool in T3 Code, Claude Code, Codex, and OpenCode. Skills name no runtime's tools for these. |
 | The `rnfab` command (`rnfab/`) | Work that must be exact, or would load a large payload into context. A stdlib Python package, installed once per machine with `pipx` or `uv tool`, with one subcommand per job. |
 | Notifiers (`rnfab/backends/`) | Discord and Telegram senders for `rnfab notify`, behind the `Notifier` interface. |
