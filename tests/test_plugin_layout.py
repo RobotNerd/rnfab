@@ -160,13 +160,22 @@ def test_claude_md_only_imports_agents_md():
     assert "## Rules" in (ROOT / "AGENTS.md").read_text()
 
 
-def test_migration_guide_has_the_reinstall_step_and_leaves_each_repo_to_the_setup_skill():
+def test_the_commands_the_migration_guide_tells_the_developer_to_run_exist():
     guide = (ROOT / "docs/migrate-from-sdlc-llm.md").read_text()
+    spans = re.findall(r"`rnfab ((?:setup|doctor)[^`]*)`", guide)
 
-    assert "claude plugin install rnfab@rnfab" in guide
-    assert "/rnfab:setup" in guide
-    assert "git mv .sdlc .rnfab" not in guide
-    assert guide.count("```bash") >= 2
+    assert spans
+    for span in spans:
+        words = [word for word in span.split() if re.fullmatch(r"[a-z]+", word)]
+        flags = [word for word in span.split() if word.startswith("--")]
+        result = subprocess.run(
+            [sys.executable, "-m", "rnfab", *words, "--help"], capture_output=True, check=False, text=True
+        )
+
+        assert result.returncode == 0, f"`rnfab {span}` doesn't exist"
+        for flag in flags:
+            assert flag in result.stdout, f"`rnfab {span}` has no {flag}"
+    assert (ROOT / "skills/setup/SKILL.md").is_file()
 
 
 def test_help_lists_the_subcommands():

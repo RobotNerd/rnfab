@@ -18,7 +18,7 @@ Makes the repo's files, Kaneo project, and Outline collection match what `rnfab 
 
 ## Stop
 
-To stop, run the notify script, then say what you need, and end your turn. With no keys to send with yet, ask in chat only:
+To stop, run the notify script, then say what you need, and end your turn. With no keys to send with yet, ask in chat only. It prints `{"sent_to": "<channel>"}` and exits 0. With notifications off it prints `{"sent_to": null, "reason": "notifications are off"}`. A failed send prints `sent_to` null and a `warning`, also on stderr, and exits 0. Neither blocks the skill: carry on.
 
 ```bash
 rnfab notify --skill setup --kind <ASK or STOP> --text "<what's needed>" --reply "<the accepted answers, such as yes or no>"
@@ -26,7 +26,7 @@ rnfab notify --skill setup --kind <ASK or STOP> --text "<what's needed>" --reply
 
 Stop when:
 
-- the first doctor run has no problems and no actionable warnings (`check.md`): say the repo is up to date, list its advisory warnings, and change nothing. A run resumed on `rnfab-setup` never exits here
+- the first doctor run has no problems and no actionable warnings, and `rnfab setup files --dry-run` lists no changes (`check.md`): say the repo is up to date, list its advisory warnings, and change nothing. A run resumed on `rnfab-setup` never exits here
 - a machine problem needs a command: show it, and run it only after the developer agrees. A skills upgrade needs a new session, so stop after it
 - there are uncommitted changes other than this run's own on `rnfab-setup`, or no first commit
 - a batch is in flight in a migrated project, or a key is missing from `.env`: name it, and wait until it's fixed or added
@@ -44,7 +44,7 @@ Stop when:
    ```
 
 2. **Branch.** Create `rnfab-setup`, or continue on it when a run stopped partway. Always, even for a guideline-only warning.
-3. **Migrate.** For a repo with an existing project, follow `migrate.md` before any change. Always, even for a guideline-only warning.
+3. **Migrate.** For a repo with an existing project, follow `migrate.md` before any change. Always, even for a guideline-only warning. With `kaneo.url` missing, collect it first (step 4), then retry.
 4. **Interview.** In chat, ask only for what the repo and its config don't answer. Propose the slug, the project and collection names, and the test, lint, and format commands found in the build files. Collect the Kaneo workspace id when `kaneo.project_id` isn't set, and any `kaneo.url` or `outline.url` the config lacks.
 5. **Files.** Follow `create.md`. Move the rules in `CLAUDE.md` to `AGENTS.md`, so `CLAUDE.md` only imports it.
 6. **Services.** Follow `create.md`, with the names agreed in the interview. Skip steps 4 to 6 when the only actionable finding is `guideline-review`.
