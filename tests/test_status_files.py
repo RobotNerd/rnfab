@@ -3,13 +3,14 @@
 import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 
 import pytest
 from kaneo_fake import API_KEY, PROJECT_ID, WORKSPACE_ID, FakeKaneo
 
-from rnfab import status
+from rnfab import expected, status
 from rnfab.doctor_checks import files
 
 HOOK = [sys.executable, "-m", "rnfab", "status"]
@@ -63,6 +64,7 @@ def make_repo(tmp_path, kaneo, url=None):
     (tmp_path / ".env").write_text(f"KANEO_API_KEY={API_KEY}\n")
     (tmp_path / "AGENTS.md").write_text("# Rules\n")
     (tmp_path / "CLAUDE.md").write_text("@AGENTS.md\n")
+    shutil.copytree(expected.DEFAULT_GUIDELINES_FOLDER, tmp_path / expected.GUIDELINES_FOLDER)
     subprocess.run(["git", "init", "--quiet"], check=True, cwd=tmp_path)
     return tmp_path
 
@@ -113,6 +115,15 @@ def test_one_line_with_the_count_ends_the_output_when_a_repo_has_file_problems(t
 def test_the_line_counts_one_problem_in_the_singular(tmp_path, kaneo):
     repo = make_repo(tmp_path, kaneo)
     (repo / "AGENTS.md").unlink()
+
+    result = run_hook(repo)
+
+    assert "1 problem " in doctor_line(result)[0]
+
+
+def test_the_line_counts_a_missing_guideline_section(tmp_path, kaneo):
+    repo = make_repo(tmp_path, kaneo)
+    (repo / expected.GUIDELINES_FOLDER / "review-policy.md").write_text("# Review policy\n")
 
     result = run_hook(repo)
 

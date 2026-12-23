@@ -266,8 +266,26 @@ The steps are manual.
    ```
 
 8. Create `AGENTS.md` in the repo root, and a `CLAUDE.md` holding the one line `@AGENTS.md`. `AGENTS.md` holds the project's rules and its test, lint, and format commands.
-9. Create `docs/guidelines/` and add the guideline files the repo needs, named as in
-   `Per-repo files`.
+9. Add the guideline docs. `rnfab setup files` refuses to run with uncommitted changes, except
+   on the `rnfab-setup` branch. Switch to that branch, which keeps the files from the steps above,
+   then run it. It copies rnfab's default of each of `commit-conventions.md`,
+   `documentation-style.md`, `review-policy.md`, `task-style.md`, and `testing.md` that
+   `docs/guidelines/` lacks, and changes nothing else in this repo:
+
+   ```bash
+   git switch -c rnfab-setup
+   ```
+
+   ```bash
+   rnfab setup files
+   ```
+
+   Then add any of the optional docs listed in `Per-repo files`, and check the result:
+
+   ```bash
+   rnfab doctor --files
+   ```
+
 10. Check the setup. Start a session in the repo:
 
     ```bash
@@ -298,16 +316,28 @@ Everything unique to a project lives in its own repo. The skills read only these
 * `AGENTS.md`: the project's rules and checks. `CLAUDE.md` imports it with `@AGENTS.md`.
 * `docs/guidelines/`: the project's guideline docs. A skill reads only the one a step needs.
 
-The guideline docs have fixed file names, so the skills can find them. A repo may leave any of
-them out:
+The guideline docs have fixed file names, so the skills can find them. `rnfab setup files`
+copies rnfab's default of `commit-conventions.md`, `documentation-style.md`, `review-policy.md`,
+`task-style.md`, and `testing.md` into each one the repo lacks, and never changes one it has.
+
+`rnfab doctor --files` fails when a required doc or section is missing. These are required,
+because the skills depend on them:
+
+* `review-policy.md`, with a `Severity` section
+* `task-style.md`, with `Risk tiers` and `Special tasks` sections
+
+`rnfab guidelines list` prints each section of the five default docs that's missing or different
+from the default, and `rnfab guidelines record` saves what was decided about one, in
+`.rnfab/guidelines.json`, so it comes back only when its default changes. `rnfab doctor --files`
+warns with the count of the sections no decision covers.
+
+These docs are optional. A repo may leave any of them out:
 
 * `architecture.md`
 * `code-style.md`
 * `commit-conventions.md`
 * `documentation-style.md`
-* `review-policy.md`
 * `skill-authoring.md`
-* `task-style.md`
 * `testing.md`
 
 ## Config keys
@@ -359,11 +389,14 @@ Then ask the `draw` skill to re-render the diagram from its source.
 | `rnfab status` | SessionStart hook | Prints the in-progress and in-review tasks, so a new session knows where things stand. When the repo's files have problems, it ends with one line giving their count and `rnfab doctor` |
 | `rnfab stop-notify` | Stop and StopFailure hook | Notifies with the session's state, including a usage limit and when it resets |
 | `rnfab board` | command | Prints one line per open task: key, status, title, labels, open blockers, and id |
-| `rnfab doctor` | command | Compares the repo with what a configured repo looks like, prints `ok`, `problems`, and `warnings` as JSON, and changes nothing. Each finding names the check, what's wrong, and the fix. `--files` checks only the repo's files, with no network: the config's required keys, retired settings, and unread keys, the `.gitignore` lines, `.env` not tracked, and `AGENTS.md` imported by `CLAUDE.md`. `--kaneo` and `--outline` ask each service, with the `.env` keys, whether the project's id, slug, workspace, columns, and labels, and the collection and its `spec` folder, match the config. A service that can't be reached is one problem, and the other checks still run. `--machine` checks this machine, over the network: `gh`, the check commands' programs, Node, the command's and plugin's versions against `main`, and, for Claude Code, the plugin and its options. For Codex and OpenCode, it checks the skills link and the `kaneo` and `outline` MCP servers only when something is at the link's path, so a runtime you don't use rnfab in adds nothing. Exits 1 on a problem, and 0 on a warning alone |
+| `rnfab doctor` | command | Compares the repo with what a configured repo looks like, prints `ok`, `problems`, and `warnings` as JSON, and changes nothing. Each finding names the check, what's wrong, and the fix. `--files` checks only the repo's files, with no network: the config's required keys, retired settings, and unread keys, the `.gitignore` lines, `.env` not tracked, `AGENTS.md` imported by `CLAUDE.md`, and the sections the skills need in `task-style.md` and `review-policy.md`. `--kaneo` and `--outline` ask each service, with the `.env` keys, whether the project's id, slug, workspace, columns, and labels, and the collection and its `spec` folder, match the config. A service that can't be reached is one problem, and the other checks still run. `--machine` checks this machine, over the network: `gh`, the check commands' programs, Node, the command's and plugin's versions against `main`, and, for Claude Code, the plugin and its options. For Codex and OpenCode, it checks the skills link and the `kaneo` and `outline` MCP servers only when something is at the link's path, so a runtime you don't use rnfab in adds nothing. Exits 1 on a problem, and 0 on a warning alone |
+| `rnfab guidelines` | command | Compares the repo's guideline docs with rnfab's defaults, section by section, and changes no doc. `list` prints JSON with each missing or different section no decision covers: its doc, section, state, default text, and the repo's text, with missing required sections first. A section only the repo has is never listed. `record <doc> <section> <take\|merge\|keep>` saves the decision in `.rnfab/guidelines.json` with a hash of the default section, so the section comes back only when its default changes. It refuses `keep` for a missing required section, and exits 1 |
 | `rnfab kaneo` | command | Reads and changes Kaneo tasks by key, with the `.env` API key, and prints JSON: `get`, `set-status`, `comment`, `label`, `relate`, `create`, `position`, and `describe` |
 | `rnfab notify` | command | Sends an ASK, DONE, or STOP notification to Discord, with Telegram as the fallback. `--test` sends a test message to every channel |
 | `rnfab preflight` | command | Checks that a batch can run unattended: the Kaneo, Outline, and `gh` sign-ins, the check commands, manual blockers, and the open agent pull request cap |
 | `rnfab reference-check` | command, CI | Fails when a committed file cites a tracker item |
+| `rnfab setup files` | command | Creates or updates the repo's files to what `rnfab doctor --files` expects: `.rnfab/config.toml` (moved from `.sdlc/` when needed), the `.gitignore` lines, `.env.example`, a new `.env` with empty values, the plugin's name in `.claude/settings.json`, and a default of each of five guideline docs the repo lacks, under `docs/guidelines/`. Takes the answers it can't work out, such as ids, URLs, and check commands, as JSON with `--json` or `--answers <file>`. It keeps every other line and comment, never changes an existing `.env` or guideline doc, and on a second run says `nothing to change`. `--dry-run` lists the changes and makes none. It refuses to run with uncommitted changes, unless the branch is `rnfab-setup` |
+| `rnfab setup services` | command | Creates what the repo is missing in Kaneo and Outline, and writes the ids to `.rnfab/config.toml`: the Kaneo project, its columns in order with `done` final, and the workspace labels, then the Outline collection and its `spec` folder. It finds the project by `kaneo.project_id`, or by `kaneo.project_slug` in `kaneo.workspace_id`, and the collection by `outline.collection_id`, or by name (`--collection-name`, default the slug in lowercase). A new project is named by `--project-name` (default the slug). It reads both services first, and stops with exit 1, creating nothing, when a configured id isn't there. It never deletes or renames anything, except the default columns of a project it creates in that run. Each id is saved as soon as it is known, so a rerun after a failure creates no duplicate, and a second run creates nothing. `--dry-run` lists what would be created and sends no change |
 | `rnfab svg-theme` | command | Makes an exported diagram SVG follow the viewer's light or dark mode |
 | `rnfab validate` | command | Checks task drafts against the task format |
 

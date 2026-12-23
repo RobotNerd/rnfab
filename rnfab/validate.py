@@ -141,18 +141,37 @@ def section_errors(description, required):
     return [f"missing-section: {name}" for name in required if name not in present]
 
 
+FENCE_OPENING = re.compile(r"^ {0,3}(`{3,}(?=[^`]*$)|~{3,})")
+
+
 def split_sections(markdown):
-    """Map each top-level `## ` heading to its text, skipping headings inside code blocks."""
-    sections, current, in_fence = {}, None, False
+    """Map each top-level `## ` heading to its text, skipping headings inside code blocks.
+
+    A fence opens with three or more backticks or tildes; a backtick fence's info string can't hold a
+    backtick, so a line like ```foo``` is an inline code span. It closes with the same character, at least
+    as many times, and nothing else on the line (CommonMark).
+    """
+    sections, current, fence = {}, None, None
     for line in markdown.splitlines():
-        if line.lstrip().startswith("```"):
-            in_fence = not in_fence
-        if not in_fence and line.startswith("## "):
+        opening = FENCE_OPENING.match(line)
+        if fence is None and opening:
+            fence = opening.group(1)
+        elif fence is not None and closes_fence(line, fence):
+            fence = None
+        elif fence is None and line.startswith("## "):
             current = line[3:].strip()
             sections[current] = []
-        elif current is not None:
+            continue
+        if current is not None:
             sections[current].append(line)
     return {name: "\n".join(lines) for name, lines in sections.items()}
+
+
+def closes_fence(line, fence):
+    closing = re.fullmatch(r" {0,3}([`~]+)[ \t]*", line)
+    return (
+        bool(closing) and closing.group(1) == fence[0] * len(closing.group(1)) and len(closing.group(1)) >= len(fence)
+    )
 
 
 def parse_criteria(text):

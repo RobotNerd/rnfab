@@ -2,6 +2,7 @@
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 
@@ -16,6 +17,8 @@ from doctor_fakes import (
     Raw,
     closed_port_url,
 )
+
+from rnfab import expected
 
 CONFIG = """\
 config_version = 1
@@ -61,6 +64,7 @@ def repo(tmp_path, kaneo, outline):
     (path / ".env").write_text(f"KANEO_API_KEY={KANEO_KEY}\nOUTLINE_API_KEY={OUTLINE_KEY}\n")
     (path / "AGENTS.md").write_text("# Rules\n")
     (path / "CLAUDE.md").write_text("@AGENTS.md\n")
+    shutil.copytree(expected.DEFAULT_GUIDELINES_FOLDER, path / expected.GUIDELINES_FOLDER)
     subprocess.run(["git", "init", "--quiet"], check=True, cwd=path)
     subprocess.run(["git", "add", "."], check=True, cwd=path)
     return path

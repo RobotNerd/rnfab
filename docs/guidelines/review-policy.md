@@ -13,8 +13,10 @@ An item that can't be verified counts as failed.
 | Docs clean | Docs changed wherever behavior changed. The text is concise and accurate, follows `documentation-style.md`, and nothing stale is left behind. |
 | Nothing alarming | No secrets, destructive or unrelated changes, or disabled tests. |
 | Scope | Every changed file is within a task's scope. A follow-up task is always allowed. |
-| Sorted order | Lists and structures whose order doesn't matter are sorted, per `code-style.md` (code) and `documentation-style.md` (docs). |
+| Sorted order | Lists and structures whose order doesn't matter are sorted, per the project's code style and `documentation-style.md` (docs). |
 | Tests behavioral | Committed tests exercise behavior through the public surface, per `testing.md`. A committed unit test has its reason in a task comment. |
+
+## Skills
 
 When a task changes a skill, the review also checks the rules in `skill-authoring.md`. A broken rule is a finding.
 
@@ -37,7 +39,7 @@ After a batch's checks pass, `work` starts a reviewer child thread on a differen
 * The loop runs at most 3 rounds. A round with no `important` finding ends it.
 * After 3 rounds with an `important` finding open, the pull request opens with the open findings at the top of its body, and the notification is an ASK naming them.
 * Nits go in the pull request body and never start a round.
-* When `roles.md` ends with no reviewer, no review loop runs, and the body says so. A reviewer the request names that can't start is an ASK instead.
+* When no reviewer is chosen, no review loop runs, and the body says so. A reviewer the request names that can't start is an ASK instead.
 
 ## Excluded
 

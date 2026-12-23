@@ -19,6 +19,10 @@ rnfab = "rnfab.cli:main"
 [tool.setuptools]
 packages = ["rnfab", "rnfab.backends", "rnfab.doctor_checks"]
 
+# The default guideline docs `rnfab setup files` copies into a repo.
+[tool.setuptools.package-data]
+rnfab = ["guidelines/*.md"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 
