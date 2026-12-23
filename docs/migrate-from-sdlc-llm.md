@@ -3,9 +3,11 @@
 The GitHub repo, the plugin, its marketplace, and the per-repo config folder were renamed from `sdlc-llm` to `rnfab`.
 Until a repo moves its config, the plugin falls back to `.sdlc/config.toml`. When both folders hold a config, `.rnfab/config.toml` wins.
 
-Each later change that needs a migration step adds it to this guide.
+This guide keeps the steps done once per machine. For each repo, run the `setup` skill after them. `rnfab setup files` and `rnfab setup services` make the repo's changes, and `rnfab doctor` reports what is left. See the `Setup` section of the README.
 
-## Rename the plugin and the config folder
+Each later change that needs a machine step adds it to this guide.
+
+## Rename the plugin
 
 1. Remove the old plugin:
 
@@ -45,21 +47,17 @@ Each later change that needs a migration step adds it to this guide.
 
    Restart Claude Code to apply them.
 
-6. In each repo that uses the plugin, move the config folder, scratch state included:
+## Update each repo
 
-   ```bash
-   git mv .sdlc .rnfab
-   ```
+In each repo, start the `setup` skill: `/rnfab:setup` in Claude Code, `$rnfab:setup` in Codex, or `@setup` in OpenCode. It makes these changes, and `rnfab doctor` reports any it didn't make:
 
-7. In each repo, replace the ignore line `.sdlc/local/` in `.gitignore` with this one:
-
-   ```text
-   .rnfab/local/
-   ```
-
-8. If the repo's config sets `throwaway_test_dir` under `.sdlc/local/`, change it to `.rnfab/local/`.
-
-9. Commit the move.
+* Moves `.sdlc/` to `.rnfab/`, scratch files included, and changes the `.gitignore` line and `throwaway_test_dir` to match. `rnfab setup files` does it.
+* Deletes the `[time_tracking]` section, `tick_interval_minutes`, and `worker_timeout_minutes` from the config. `rnfab setup files` does it, and `rnfab doctor --files` reports each as a retired setting.
+* Removes `KIMAI_API_TOKEN` from `.env.example`. A line in your own `.env` does no harm, and `.env` is never changed.
+* Moves a repo's rules from `CLAUDE.md` to `AGENTS.md`, and leaves `CLAUDE.md` with the one line `@AGENTS.md`. The skill does it.
+* Checks that the config sets the Kaneo and Outline keys the commands read, and that `.env` sets `KANEO_API_KEY` and `OUTLINE_API_KEY`. `rnfab doctor --files` and `rnfab doctor --kaneo` report them.
+* Creates the `tier-s`, `tier-m`, and `tier-l` labels in the Kaneo workspace. `rnfab setup services` does it.
+* Adds the guideline docs and sections a repo lacks. The skill reviews each with you, one section at a time.
 
 ## Point a clone at the renamed repo
 
@@ -71,17 +69,9 @@ git remote set-url origin git@github.com:RobotNerd/rnfab.git
 
 ## Remove Kimai time tracking
 
-The plugin no longer tracks time in Kimai. It has no time-tracking hook, no `kimai` MCP server, and no `kimai_mcp_url` option.
+The plugin no longer tracks time in Kimai. It has no time-tracking hook, no `kimai` MCP server, and no `kimai_mcp_url` option. The `setup` skill removes the `[time_tracking]` section from each repo's config.
 
-1. In each repo, delete the `[time_tracking]` section from `.rnfab/config.toml`, or from `.sdlc/config.toml`. Delete the header and its `url`, `project_id`, `activity_id`, and `agent_user` keys. The plugin ignores a section left behind, so a skipped step breaks nothing.
-
-2. In each repo, delete the `KIMAI_API_TOKEN` line from `.env`. Scripts no longer read it. This command removes it:
-
-   ```bash
-   python3 -c "import pathlib; p = pathlib.Path('.env'); p.write_text(''.join(l for l in p.read_text().splitlines(True) if not l.startswith('KIMAI_API_TOKEN=')))"
-   ```
-
-3. Check the plugin's options. Claude Code may keep the old `kimai_mcp_url` value, which does no harm:
+1. Check the plugin's options. Claude Code may keep the old `kimai_mcp_url` value, which does no harm:
 
    ```bash
    claude plugin configure rnfab@rnfab
@@ -93,7 +83,7 @@ The plugin no longer tracks time in Kimai. It has no time-tracking hook, no `kim
    echo '{"kaneo_url":"https://kaneo.example.com","outline_url":"https://outline.example.com"}' | claude plugin configure rnfab@rnfab --values-stdin
    ```
 
-4. Sign out of the `kimai` MCP server if you signed in to it. The plugin no longer starts it.
+2. Sign out of the `kimai` MCP server if you signed in to it. The plugin no longer starts it.
 
 ## Install the rnfab command
 
@@ -131,105 +121,29 @@ The skills and hooks now call an `rnfab` command, not scripts inside the plugin.
 
    If `pipx` isn't available, `uv tool install` is the fallback: run the install command from step 1 again.
 
-4. In each repo, check that the command reads the config:
+## Use the rnfab kaneo and rnfab preflight commands
 
-   ```bash
-   rnfab status
-   ```
+The `plan`, `groom`, and `work` skills change Kaneo with `rnfab kaneo`, not the Kaneo MCP tools, and `work` runs `rnfab preflight` before a batch. Upgrade the command, as in the install steps above. Then check this machine, which includes `gh` being signed in:
 
-5. If a repo's `.claude/settings.json` allows `python3 */lib/notify.py *`, replace it with this entry:
+```bash
+rnfab doctor --machine
+```
 
-   ```text
-   Bash(rnfab notify *)
-   ```
+Each repo's config and keys are checked by `rnfab doctor`, which the `setup` skill runs. `open_pr_cap` is optional, and the README's `Config keys` section describes it.
 
-## Use the rnfab kaneo command
+## Allow the rnfab commands in settings
 
-The `plan`, `groom`, and `work` skills now change Kaneo with `rnfab kaneo`, not the Kaneo MCP tools. The command reads the Kaneo API key from `.env`.
+Where a settings file lists the commands the skills run, add these entries. This applies to your user settings and to a repo's `.claude/settings.json`. Neither `rnfab setup` nor `rnfab doctor` checks it.
 
-1. Upgrade the command, as in the install steps above.
+* `Bash(rnfab kaneo *)`
+* `Bash(rnfab notify *)`
+* `Bash(rnfab preflight *)`
 
-2. In each repo, check that `.rnfab/config.toml` sets `project_id`, `project_slug`, `url`, and `workspace_id` under `[kaneo]`. The command reads each task by its key, and attaches labels from the workspace.
-
-3. Check that `.env` or the environment sets `KANEO_API_KEY`, then read a task of the repo:
-
-   ```bash
-   rnfab kaneo get <project_slug>-1
-   ```
-
-   A refused key prints a message naming `KANEO_API_KEY`.
-
-4. If a repo's `.claude/settings.json` lists the skills' commands, add this entry:
-
-   ```text
-   Bash(rnfab kaneo *)
-   ```
-
-## Use AGENTS.md for a repo's rules
-
-The skills no longer pin a model or name Claude Code's tools. They name capabilities, mapped to each runtime's tools in `skills/capabilities.md`. Runtimes other than Claude Code read `AGENTS.md`, so a repo's rules move there. This is optional; a repo that keeps its rules in `CLAUDE.md` still works in Claude Code.
-
-1. In each repo, move the rules to `AGENTS.md`:
-
-   ```bash
-   git mv CLAUDE.md AGENTS.md
-   ```
-
-2. Leave `CLAUDE.md` with one line, which imports `AGENTS.md`:
-
-   ```bash
-   printf '@AGENTS.md\n' > CLAUDE.md
-   ```
-
-3. Commit both files.
-
-## Use the rnfab preflight command
-
-`rnfab preflight <keys>` checks that a batch can run unattended, before any branch exists. It needs the `gh` command on the path and signed in.
-
-1. Upgrade the command, as in the install steps above.
-
-2. Check that `gh` is signed in:
-
-   ```bash
-   gh auth status
-   ```
-
-3. Check that `.env` or the environment sets `KANEO_API_KEY` and `OUTLINE_API_KEY`, and that `.rnfab/config.toml` sets `url` under `[outline]`.
-
-4. Optionally, set the number of open agent pull requests that stops a batch. It defaults to 2, and an agent pull request is one whose branch starts with `branch_prefix`:
-
-   ```toml
-   open_pr_cap = 2
-   ```
-
-5. Run it for a task of the repo:
-
-   ```bash
-   rnfab preflight <project_slug>-1
-   ```
-
-   A passing run prints `{"ok": true}`. A failing run lists every failure and exits 1.
-
-6. If a repo's `.claude/settings.json` lists the skills' commands, add this entry:
-
-   ```text
-   Bash(rnfab preflight *)
-   ```
+Delete an entry that allows `python3 */lib/notify.py *`, `rnfab next-batch`, or `rnfab digest *`.
 
 ## Send DONE notifications and reply lines
 
 `rnfab notify` now has a `DONE` kind, and refuses an `ASK` that has no `--reply`. Upgrade the command, as in the install steps above. Then, in any script or hook of your own that calls `rnfab notify --kind ASK`, add `--reply "<the accepted answers>"`, or the call exits 1 and sends nothing. A `--kind DONE` call needs both `--link` and `--guide-link`.
-
-## Add the risk tier labels
-
-`plan` now gives each lone task and epic one tier label, and only a `tier-l` plan stops for spec approval and task review. Create the three labels once in each Kaneo workspace, in addition to the labels in the README's Kaneo setup:
-
-* `tier-s`
-* `tier-m`
-* `tier-l`
-
-Without them, `rnfab kaneo label` fails when `plan` attaches a tier.
 
 ## Let groom apply safe fixes
 
@@ -237,11 +151,7 @@ Without them, `rnfab kaneo label` fails when `plan` attaches a tier.
 
 ## Choose the coder and reviewer in the thread
 
-`work` now builds tasks with no open blocker in parallel, each in its own worktree, and picks its reviewer from the request. No config or label changes. If a repo's `.claude/settings.json` lists the skills' commands, add this entry:
-
-```text
-Bash(rnfab preflight *)
-```
+`work` now builds tasks with no open blocker in parallel, each in its own worktree, and picks its reviewer from the request. No config or label changes.
 
 ## Review every batch with a second agent
 
@@ -265,7 +175,7 @@ Bash(rnfab preflight *)
 
 ## Remove the scheduled runs
 
-Earlier versions ran three T3 Code schedules, `rnfab tick`, `rnfab watchdog`, and `rnfab digest`, and the commands `rnfab next-batch` and `rnfab digest`. They are gone: `work` no longer takes a tick, and `rnfab notify` refuses the `DIGEST` kind. Do this once per repo or machine that set them up. Skip it where none were.
+Earlier versions ran three T3 Code schedules, `rnfab tick`, `rnfab watchdog`, and `rnfab digest`, and the commands `rnfab next-batch` and `rnfab digest`. They are gone: `work` no longer takes a tick, and `rnfab notify` refuses the `DIGEST` kind. Do this once per machine that set them up. Skip it where none were. The `setup` skill deletes `tick_interval_minutes` and `worker_timeout_minutes` from each repo's config.
 
 1. In T3 Code, in each project that had them, delete the three schedules. Send this in any thread of the project:
 
@@ -281,23 +191,7 @@ Earlier versions ran three T3 Code schedules, `rnfab tick`, `rnfab watchdog`, an
    crontab -l
    ```
 
-3. In each repo's `.rnfab/config.toml`, delete these two lines if they are there:
-
-   ```toml
-   tick_interval_minutes = 60
-   worker_timeout_minutes = 60
-   ```
-
-4. If the config has `stop_hook = false` under `[notify]` only because of the schedules, set it back to `true` to get Stop hook messages again.
-
-5. If a repo's `.claude/settings.json`, or your user settings, lists the skills' commands, delete these two entries:
-
-   ```text
-   Bash(rnfab next-batch)
-   Bash(rnfab digest *)
-   ```
-
-6. Check that the commands are gone. Each of these should exit non-zero with `unknown command`:
+3. Check that the commands are gone. Each of these should exit non-zero with `unknown command`:
 
    ```bash
    rnfab next-batch
@@ -307,7 +201,7 @@ Earlier versions ran three T3 Code schedules, `rnfab tick`, `rnfab watchdog`, an
    rnfab digest
    ```
 
-7. Check that nothing still calls them. In T3 Code, list the project's scheduled tasks, and in a terminal, list the cron entries:
+4. Check that nothing still calls them. In T3 Code, list the project's scheduled tasks, and in a terminal, list the cron entries:
 
    ```bash
    crontab -l

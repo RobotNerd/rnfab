@@ -151,7 +151,8 @@ uv tool upgrade rnfab
 If `pipx` isn't available, `uv tool install` is the fallback: run the install command from the
 Install steps again.
 
-Then start a new session. A running session keeps the version it started with.
+Then start a new session. A running session keeps the version it started with. To bring a repo
+up to date with the new version, run the `setup` skill in it, as `Setup` describes.
 
 An update can add an option. Claude Code asks for options only at install, so the new option
 stays unset, and its MCP server fails to connect. After an update, list the options:
@@ -170,137 +171,63 @@ echo '{"outline_url": "https://outline.example.com"}' | claude plugin configure 
 
 ## Setup
 
-Make a repo ready for `plan`, `groom`, and `work`. Do these steps once per repo, in order.
-The steps are manual.
+The `setup` skill makes a repo ready for `plan`, `groom`, and `work`, and brings a configured
+repo up to date. Run it once in a new repo, and again after an update of rnfab. It changes
+nothing in a repo that is already up to date.
 
-1. Create a project in Kaneo. Note its slug, and find its id and your workspace's id in the
-   project's URL.
-2. Give the project these columns, in this order. Mark `done` as the final column. `planned`
-   and `archived` are built-in Kaneo statuses and need no column.
+Coming from `sdlc-llm`? Do the steps in [docs/migrate-from-sdlc-llm.md](docs/migrate-from-sdlc-llm.md)
+once per machine first. The skill moves each repo.
 
-   * `to-do`
-   * `in-progress`
-   * `in-review`
-   * `done`
+Start it in a session in the repo:
 
-3. Create these labels in the workspace:
+| Runtime | Start it with |
+|---------|---------------|
+| Claude Code | `/rnfab:setup` |
+| Codex | `$rnfab:setup` |
+| OpenCode | `@setup` |
 
-   * `bug`
-   * `chore`
-   * `deferred`
-   * `docs`
-   * `epic`
-   * `feature`
-   * `follow-up`
-   * `manual`
-   * `needs-refinement`
-   * `refactor`
-   * `tier-l`
-   * `tier-m`
-   * `tier-s`
-   * `validation`
-   * `wont-do`
+The skill runs `rnfab doctor`, asks only what the repo and its config don't answer, and makes
+the repo's files, Kaneo project, and Outline collection match what doctor expects. It shows
+each change before it makes it. It makes one commit on the branch `rnfab-setup`, and opens one
+pull request when the repo has a remote. You review and merge it.
 
-4. Create an Outline collection for the repo's specs and questions docs. Note its id.
-5. Create a Kaneo API key and an Outline API key. In the repo, copy `.env.example` to
-   `.env`, then fill in the keys:
+Only you can do these:
 
-   ```bash
-   cp .env.example .env
-   ```
+* Install the `rnfab` command and the skills, as the Install steps describe.
+* Create a Kaneo API key and an Outline API key. In the repo's `.env`, set `KANEO_API_KEY` and
+  `OUTLINE_API_KEY`. For notifications, also set `DISCORD_WEBHOOK_URL`, and for the Telegram
+  fallback `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`. The skill never reads `.env` or asks for a
+  key in chat. It names a missing key and waits.
+* Answer the questions about the repo, such as its Kaneo project slug and its check commands.
+* Agree to the list of what the skill will create in Kaneo and Outline.
+* Decide each guideline improvement: take the default, merge it, or keep the repo's section.
+* Confirm that a test notification arrived on each channel.
+* Merge the pull request.
 
-   Copy `.env.example` from this plugin's repo if the repo has none. It holds these keys:
+### Check a repo
 
-   * `DISCORD_WEBHOOK_URL`
-   * `KANEO_API_KEY`
-   * `OUTLINE_API_KEY`
-   * `TELEGRAM_BOT_TOKEN`
-   * `TELEGRAM_CHAT_ID`
+`rnfab doctor` compares the repo with what a configured repo looks like. It changes nothing.
+Run it in the repo:
 
-   Leave the notification keys empty if notifications are off.
+```bash
+rnfab doctor
+```
 
-6. Add these lines to `.gitignore`:
+It prints JSON with `ok`, `problems`, and `warnings`. Each finding has `check`, `detail`, and
+`fix`. A problem needs a fix, and the command exits 1. A warning alone leaves the exit code at 0.
+`ok` is `true` when there are no problems. To run one group of checks, add `--files`,
+`--kaneo`, `--machine`, or `--outline`. `--files` needs no network.
 
-   * `.env`
-   * `.rnfab/local/`
+To fix what doctor reports, run the `setup` skill. In Claude Code, the session start hook ends with
+one line when the repo's files have problems:
 
-7. Create `.rnfab/config.toml` in an editor, with this content. Replace the ids, the slug,
-   and the URLs. Set the three commands to the repo's own test, lint, and format checks, or
-   to `""` if it has none:
+```text
+rnfab found 3 problems in this repo's files. Run `rnfab doctor` to see them.
+```
 
-   ```toml
-   config_version = 1
-   branch_prefix = "app-"
-   remote = "origin"
-   test_command = "pytest"
-   lint_command = "ruff check ."
-   format_command = "ruff format --check ."
-   throwaway_test_dir = ".rnfab/local/throwaway-tests"
-
-   [kaneo]
-   project_id = "<project id>"
-   project_slug = "APP"
-   url = "https://kaneo.example.com"
-   workspace_id = "<workspace id>"
-
-   [outline]
-   collection_id = "<collection id>"
-   url = "https://outline.example.com"
-   ```
-
-   The optional key `open_pr_cap`, with its default, is in [Config keys](#config-keys).
-
-   To turn on notifications, add this to the file. A second channel with `type = "telegram"`,
-   `role = "failover"` is the fallback; its chat id is `TELEGRAM_CHAT_ID` in `.env`:
-
-   ```toml
-   [notify]
-   enabled = true
-   stop_hook = true
-   # Starts every message, so projects sharing a channel are told apart. "" turns it off.
-   emoji = "⚙️"
-
-   [[notify.channels]]
-   role = "primary"
-   type = "discord"
-   ```
-
-8. Create `AGENTS.md` in the repo root, and a `CLAUDE.md` holding the one line `@AGENTS.md`. `AGENTS.md` holds the project's rules and its test, lint, and format commands.
-9. Add the guideline docs. `rnfab setup files` refuses to run with uncommitted changes, except
-   on the `rnfab-setup` branch. Switch to that branch, which keeps the files from the steps above,
-   then run it. It copies rnfab's default of each of `commit-conventions.md`,
-   `documentation-style.md`, `review-policy.md`, `task-style.md`, and `testing.md` that
-   `docs/guidelines/` lacks, and changes nothing else in this repo:
-
-   ```bash
-   git switch -c rnfab-setup
-   ```
-
-   ```bash
-   rnfab setup files
-   ```
-
-   Then add any of the optional docs listed in `Per-repo files`, and check the result:
-
-   ```bash
-   rnfab doctor --files
-   ```
-
-10. Check the setup. Start a session in the repo:
-
-    ```bash
-    claude
-    ```
-
-    A good result: the SessionStart hook prints either the in-progress and in-review
-    tasks, or `No Kaneo tasks are in progress or needing review.`, and no error. Then send:
-
-    ```text
-    /rnfab:groom
-    ```
-
-    A good result: the skill reads the board and proposes fixes, or says the backlog is
-    clean.
+To check the repo works with the skills, start a session in it. A good result: the session start
+hook prints either the in-progress and in-review tasks, or
+`No Kaneo tasks are in progress or needing review.`, and no error.
 
 ## Per-repo files
 
@@ -312,7 +239,9 @@ Everything unique to a project lives in its own repo. The skills read only these
   checkout, so give each worktree its own `.env`.
 * `.rnfab/config.toml`: the Kaneo project, the Outline collection, and repo settings such as
   the branch prefix and the test, lint, and format commands. A repo that still has
-  `.sdlc/config.toml` keeps working; see `docs/migrate-from-sdlc-llm.md` to move it.
+  `.sdlc/config.toml` keeps working; the `setup` skill moves it.
+* `.rnfab/guidelines.json`: what was decided about each guideline section that differs from rnfab's
+  default. Committed. `rnfab guidelines record` writes it.
 * `AGENTS.md`: the project's rules and checks. `CLAUDE.md` imports it with `@AGENTS.md`.
 * `docs/guidelines/`: the project's guideline docs. A skill reads only the one a step needs.
 
@@ -493,7 +422,7 @@ versions had skills for some of these; they were dropped as not worth a skill.
 Add a single task (was `add-task`):
 
 ```text
-Add a task to Kaneo: <what and why>. Follow docs/guidelines/task-style.md, and check it with validate_draft.py.
+Add a task to Kaneo: <what and why>. Follow docs/guidelines/task-style.md, and check it with `rnfab validate`.
 ```
 
 Defer an idea:
@@ -507,8 +436,6 @@ Review docs (was `review-docs`):
 ```text
 Review README.md and AGENTS.md for paths that don't exist, stale skill names, and tracker references. List the problems; fix only what I confirm.
 ```
-
-Set up a new repo (was `setup-project`): follow `Setup`.
 
 Ask what blocks a task:
 
