@@ -1,7 +1,7 @@
 ---
 name: setup
 description: Configures a repo for rnfab, or brings a configured one up to date. Use when the developer asks to set up, configure, install, update, upgrade, or migrate a repo for rnfab, or when doctor or a session start reports setup problems.
-allowed-tools: Bash(rnfab board*), Bash(rnfab doctor*), Bash(rnfab guidelines *), Bash(rnfab notify *), Bash(rnfab setup *), Bash(gh pr list*), Bash(git status*), Bash(git switch *), Bash(git add *), Bash(git commit *), Bash(git push *)
+allowed-tools: Bash(rnfab board*), Bash(rnfab doctor*), Bash(rnfab guidelines *), Bash(rnfab notify *), Bash(rnfab setup *), Bash(gh pr list*), Bash(git remote*), Bash(git status*), Bash(git switch *), Bash(git add *), Bash(git commit *), Bash(git push *)
 ---
 
 # setup
@@ -26,7 +26,7 @@ rnfab notify --skill setup --kind <ASK or STOP> --text "<what's needed>" --reply
 
 Stop when:
 
-- the first doctor run has no problems and no warnings: say the repo is up to date, and change nothing. A run resumed on `rnfab-setup` never exits here
+- the first doctor run has no problems and no actionable warnings (`check.md`): say the repo is up to date, list its advisory warnings, and change nothing. A run resumed on `rnfab-setup` never exits here
 - a machine problem needs a command: show it, and run it only after the developer agrees. A skills upgrade needs a new session, so stop after it
 - there are uncommitted changes other than this run's own on `rnfab-setup`, or no first commit
 - a batch is in flight in a migrated project, or a key is missing from `.env`: name it, and wait until it's fixed or added
@@ -37,21 +37,23 @@ Stop when:
 
 ## Steps
 
-1. **Check.** Run `rnfab doctor`; it prints JSON with `ok`, `problems`, and `warnings`, each with its fix. With only a `guideline-review` warning, go to step 7.
-2. **Branch.** Create `rnfab-setup`, or continue on it when a run stopped partway.
-3. **Migrate.** For a repo with an existing project, follow `migrate.md` before any change.
-4. **Interview.** In chat, ask only for what the repo and its config don't answer. Propose the slug, the project and collection names, and the test, lint, and format commands found in the build files.
+1. **Check.** Run doctor. It prints JSON with `ok`, `problems`, and `warnings`, each finding with its `check`, `detail`, and `fix`, and exits 1 with any problem, else 0. Follow `check.md` to tell actionable warnings from advisory ones.
+
+   ```bash
+   rnfab doctor
+   ```
+
+2. **Branch.** Create `rnfab-setup`, or continue on it when a run stopped partway. Always, even for a guideline-only warning.
+3. **Migrate.** For a repo with an existing project, follow `migrate.md` before any change. Always, even for a guideline-only warning.
+4. **Interview.** In chat, ask only for what the repo and its config don't answer. Propose the slug, the project and collection names, and the test, lint, and format commands found in the build files. Collect the Kaneo workspace id when `kaneo.project_id` isn't set, and any `kaneo.url` or `outline.url` the config lacks.
 5. **Files.** Follow `create.md`. Move the rules in `CLAUDE.md` to `AGENTS.md`, so `CLAUDE.md` only imports it.
-6. **Services.** Follow `create.md`, with the names agreed in the interview.
-7. **Guidelines.** List the unreviewed sections; it prints them as JSON. For each, show the change, decide, edit the doc, then record it. Offer to draft a missing `architecture.md` or `code-style.md` from the repo's code.
-
-   ```bash
-   rnfab guidelines list
-   ```
-
-   ```bash
-   rnfab guidelines record <doc> <section> <take|merge|keep>
-   ```
-
+6. **Services.** Follow `create.md`, with the names agreed in the interview. Skip steps 4 to 6 when the only actionable finding is `guideline-review`.
+7. **Guidelines.** Follow `guidelines.md`. Offer to draft a missing `architecture.md` or `code-style.md` from the repo's code.
 8. **Verify.** Follow `verify.md`. Setup is finished only when it all passes.
-9. **Deliver.** Make one commit of the changed files by name. With a remote, push `rnfab-setup` and open one pull request listing what changed. With no remote, stop at the commit. The developer merges.
+9. **Deliver.** List the changed files. It prints nothing when none changed: say the repo is up to date, and stop with no commit.
+
+   ```bash
+   git status --short
+   ```
+
+   Otherwise make one commit of the changed files by name. With a remote, push `rnfab-setup` and open one pull request listing what changed and the advisory warnings. With no remote, stop at the commit. The developer merges.
