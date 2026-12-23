@@ -31,7 +31,7 @@ from rnfab.config_edit import (
     split_lines,
     verify,
 )
-from rnfab.doctor_checks.files import find_allow_list, find_unexpected_settings
+from rnfab.doctor_checks.files import find_allow_list, find_linked_settings, find_unexpected_settings
 from rnfab.env import find_env_path, key_of
 
 GIT_TIMEOUT_SECONDS = 30
@@ -439,6 +439,14 @@ def plan_env_example(root):
 
 def plan_settings(root):
     """Plan the settings file's changes: the plugin's new tool names, and the allow list's entries."""
+    linked = find_linked_settings(root)
+    if linked is not None:
+        shown = relative(root, linked)
+        raise SetupError(
+            f"{shown} is a link, so nothing was changed. "
+            f"Setup won't read or replace {SETTINGS_FILE} through it, since it may point outside the repo. "
+            "Make it a regular file or folder."
+        )
     path = root / SETTINGS_FILE
     text = read_text(path)
     if text is None:

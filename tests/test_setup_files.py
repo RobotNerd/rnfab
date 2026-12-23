@@ -540,6 +540,32 @@ def test_exit_1_and_nothing_changes_when_env_example_is_a_link(tmp_path):
     assert snapshot(repo) == before
 
 
+@pytest.mark.parametrize("arguments", [(), ("--dry-run",)])
+@pytest.mark.parametrize("linked", [".claude/settings.json", ".claude"])
+def test_exit_1_and_nothing_changes_when_the_settings_file_or_its_folder_is_a_link(tmp_path, arguments, linked):
+    repo = make_repo(tmp_path, files={".gitignore": ".env\n.rnfab/local/\n"})
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    private = '{"permissions": {"allow": []}, "env": {"TOKEN": "private"}}\n'
+    if linked == ".claude":
+        (outside / "settings.json").write_text(private)
+        (repo / ".claude").symlink_to(outside)
+    else:
+        (outside / "shared.json").write_text(private)
+        (repo / ".claude").mkdir()
+        (repo / ".claude/settings.json").symlink_to(outside / "shared.json")
+    before = snapshot(repo)
+    outside_before = snapshot(outside)
+
+    result = setup_files(repo, *arguments)
+
+    assert result.returncode == 1
+    assert linked in result.stderr
+    assert (repo / linked).is_symlink()
+    assert snapshot(repo) == before
+    assert snapshot(outside) == outside_before
+
+
 def test_a_dangling_env_link_stays_when_setup_runs(tmp_path):
     repo = make_repo(tmp_path)
     (repo / ".env").symlink_to("nowhere/.env")
