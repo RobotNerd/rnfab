@@ -604,3 +604,59 @@ def test_a_heading_after_a_closed_tilde_block_is_a_section(repo):
     path.write_text("# Review policy\n\n~~~markdown\nexample\n~~~\n\n## Severity\n\ntext\n")
 
     assert doctor(repo).returncode == 0
+
+
+def test_warning_names_a_retired_key_without_its_value_when_env_still_sets_it(repo):
+    (repo / ".env").write_text("KANEO_API_KEY=fake\nKIMAI_API_TOKEN=hunter2-secret\n")
+    before = (repo / ".env").read_bytes()
+
+    result = doctor(repo)
+
+    report = json.loads(result.stdout)
+    assert result.returncode == 0
+    assert [warning["check"] for warning in report["warnings"]] == ["env-retired-key"]
+    assert "KIMAI_API_TOKEN" in report["warnings"][0]["detail"]
+    assert "hunter2-secret" not in result.stdout + result.stderr
+    assert (repo / ".env").read_bytes() == before
+
+
+def test_no_warning_when_env_has_no_retired_key(repo):
+    assert json.loads(doctor(repo).stdout)["warnings"] == []
+
+
+def write_settings(repo, allow):
+    (repo / ".claude").mkdir(exist_ok=True)
+    (repo / ".claude/settings.json").write_text(json.dumps({"permissions": {"allow": allow}}))
+
+
+def test_warning_names_each_entry_when_the_allow_list_lacks_a_command_or_keeps_a_retired_one(repo):
+    write_settings(repo, ["Bash(rnfab kaneo *)", "Bash(rnfab notify *)", "Bash(rnfab digest *)"])
+    before = (repo / ".claude/settings.json").read_bytes()
+
+    result = doctor(repo)
+
+    report = json.loads(result.stdout)
+    assert result.returncode == 0
+    details = [warning["detail"] for warning in report["warnings"] if warning["check"] == "settings-allow"]
+    assert len(details) == 2
+    assert any("Bash(rnfab preflight *)" in detail for detail in details)
+    assert any("Bash(rnfab digest *)" in detail for detail in details)
+    assert (repo / ".claude/settings.json").read_bytes() == before
+
+
+@pytest.mark.parametrize("settings", [None, "{}", '{"permissions": {}}'])
+def test_no_warning_when_the_repo_has_no_allow_list(repo, settings):
+    if settings is not None:
+        (repo / ".claude").mkdir()
+        (repo / ".claude/settings.json").write_text(settings)
+
+    assert json.loads(doctor(repo).stdout)["warnings"] == []
+
+
+def test_warning_when_the_settings_file_is_not_json(repo):
+    (repo / ".claude").mkdir()
+    (repo / ".claude/settings.json").write_text("{ nope")
+
+    report = json.loads(doctor(repo).stdout)
+
+    assert [warning["check"] for warning in report["warnings"]] == ["settings-allow"]

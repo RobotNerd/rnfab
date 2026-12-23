@@ -18,7 +18,7 @@ ENV_KEYS = (
     "TELEGRAM_CHAT_ID",
 )
 
-# Keys that were removed from .env.example, because nothing reads them.
+# Keys that were removed from .env.example, because nothing reads them. Doctor reports one still in .env.
 RETIRED_ENV_KEYS = ("KIMAI_API_TOKEN",)
 ENV_EXAMPLE_HEADER = "# Copy to .env and fill in. .env is gitignored, and only scripts read it."
 
@@ -64,6 +64,12 @@ LEGACY_IGNORE_LINES = {".sdlc/local/": ".rnfab/local/"}
 # The plugin's old and current name in the MCP tool names that .claude/settings.json allows.
 OLD_PLUGIN_TOOL_PREFIX = "mcp__plugin_sdlc-llm_"
 PLUGIN_TOOL_PREFIX = "mcp__plugin_rnfab_"
+
+# The repo's Claude Code settings file. When its allow list exists, it holds the commands the skills run.
+SETTINGS_FILE = ".claude/settings.json"
+ALLOW_ENTRIES = ("Bash(rnfab kaneo *)", "Bash(rnfab notify *)", "Bash(rnfab preflight *)")
+# Entries for commands that no longer exist.
+RETIRED_ALLOW_ENTRIES = ("Bash(python3 */lib/notify.py *)", "Bash(rnfab digest *)", "Bash(rnfab next-batch)")
 
 # The branch `rnfab setup` works on, which it may run on again with uncommitted changes.
 SETUP_BRANCH = "rnfab-setup"

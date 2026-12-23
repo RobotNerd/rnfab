@@ -31,14 +31,14 @@ from rnfab.config_edit import (
     split_lines,
     verify,
 )
-from rnfab.doctor_checks.files import find_unexpected_settings
-from rnfab.env import find_env_path
+from rnfab.doctor_checks.files import find_allow_list, find_unexpected_settings
+from rnfab.env import find_env_path, key_of
 
 GIT_TIMEOUT_SECONDS = 30
 LEGACY_FOLDER = Path(LEGACY_CONFIG_PATH).parent.as_posix()
 FOLDER = Path(CONFIG_PATH).parent.as_posix()
 ENV_EXAMPLE = ".env.example"
-SETTINGS_FILE = ".claude/settings.json"
+SETTINGS_FILE = expected.SETTINGS_FILE
 # Config keys that hold a path, which moves with the config folder.
 PATH_KEYS = ("throwaway_test_dir",)
 # A key a person answers: every required key but the version, which is the same for everyone.
@@ -407,13 +407,6 @@ def plan_gitignore(root):
     return changes
 
 
-def key_of(line):
-    line = line.strip()
-    if not line or line.startswith("#"):
-        return None
-    return line.removeprefix("export ").partition("=")[0].strip()
-
-
 def plan_env_example(root):
     path = root / ENV_EXAMPLE
     if path.is_symlink():
@@ -445,22 +438,40 @@ def plan_env_example(root):
 
 
 def plan_settings(root):
+    """Plan the settings file's changes: the plugin's new tool names, and the allow list's entries."""
     path = root / SETTINGS_FILE
     text = read_text(path)
-    if text is None or expected.OLD_PLUGIN_TOOL_PREFIX not in text:
+    if text is None:
         return []
-    new_text = text.replace(expected.OLD_PLUGIN_TOOL_PREFIX, expected.PLUGIN_TOOL_PREFIX)
+    new_text, descriptions = text, []
+    if expected.OLD_PLUGIN_TOOL_PREFIX in text:
+        new_text = text.replace(expected.OLD_PLUGIN_TOOL_PREFIX, expected.PLUGIN_TOOL_PREFIX)
+        descriptions.append(f"replace {expected.OLD_PLUGIN_TOOL_PREFIX} with {expected.PLUGIN_TOOL_PREFIX}")
     try:
-        json.loads(text)
+        document = json.loads(new_text)
     except json.JSONDecodeError:
-        pass
-    else:
-        try:
-            json.loads(new_text)
-        except json.JSONDecodeError as error:
-            raise SetupError(f"the edit would leave {SETTINGS_FILE} unreadable: {error}") from None
-    what = f"replace {expected.OLD_PLUGIN_TOOL_PREFIX} with {expected.PLUGIN_TOOL_PREFIX} in {SETTINGS_FILE}"
-    return [Change(SETTINGS_FILE, what, lambda: write_text(path, new_text))]
+        # A file that isn't valid JSON is left as it is. The text replacement can't make it valid.
+        document = None
+    allow = find_allow_list(document)
+    if allow is not None:
+        kept = [entry for entry in allow if entry not in expected.RETIRED_ALLOW_ENTRIES]
+        added = [entry for entry in expected.ALLOW_ENTRIES if entry not in kept]
+        descriptions += [f"remove {entry}" for entry in allow if entry in expected.RETIRED_ALLOW_ENTRIES]
+        descriptions += [f"add {entry}" for entry in added]
+        if kept != allow or added:
+            document["permissions"]["allow"] = kept + added
+            new_text = dump_like(new_text, document)
+    if not descriptions:
+        return []
+    changes = [Change(SETTINGS_FILE, f"{description} in {SETTINGS_FILE}") for description in descriptions]
+    changes[0].apply = lambda: write_text(path, new_text)
+    return changes
+
+
+def dump_like(text, document):
+    """Return the document as JSON, indented as `text` is and ending its line as `text` does."""
+    indent = next((line[: len(line) - len(line.lstrip())] for line in text.splitlines() if line[:1] in " \t"), "  ")
+    return json.dumps(document, indent=indent, ensure_ascii=False) + ("\n" if text.endswith("\n") else "")
 
 
 def plan_guidelines(root):

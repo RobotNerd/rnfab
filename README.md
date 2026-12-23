@@ -71,7 +71,7 @@ Each option shows `(required, set)` or `(required, not set)`. Inside a session,
 `/plugin configure rnfab@rnfab` does the same.
 
 The plugin brings its own Kaneo and Outline MCP servers. A repo needs no `mcp.json` or
-`.mcp.json` for them. The skills change Kaneo only with `rnfab kaneo`, which uses the API key in
+`.mcp.json` for them. The skills change Kaneo only with `rnfab kaneo`, `rnfab board`, and `rnfab setup services`, which use the API key in
 `.env`, so an expired MCP sign-in doesn't stop them. The Kaneo MCP server stays for your own requests.
 
 ### Codex
