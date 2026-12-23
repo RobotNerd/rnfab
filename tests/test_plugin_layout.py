@@ -160,11 +160,12 @@ def test_claude_md_only_imports_agents_md():
     assert "## Rules" in (ROOT / "AGENTS.md").read_text()
 
 
-def test_migration_guide_has_the_reinstall_and_folder_move_steps():
+def test_migration_guide_has_the_reinstall_step_and_leaves_each_repo_to_the_setup_skill():
     guide = (ROOT / "docs/migrate-from-sdlc-llm.md").read_text()
 
     assert "claude plugin install rnfab@rnfab" in guide
-    assert "git mv .sdlc .rnfab" in guide
+    assert "/rnfab:setup" in guide
+    assert "git mv .sdlc .rnfab" not in guide
     assert guide.count("```bash") >= 2
 
 
