@@ -208,7 +208,7 @@ def check_env_not_tracked(repo_root, findings):
 def check_retired_env_keys(repo_root, findings):
     """Warn for each retired key still in .env. Reads only the key names, so no value is printed."""
     try:
-        lines = find_env_path(repo_root).read_text(encoding="utf-8", errors="replace").splitlines()
+        lines = find_env_path(repo_root).read_text(encoding="utf-8-sig", errors="replace").splitlines()
     except OSError:
         return
     present = {key_of(line) for line in lines}
@@ -228,11 +228,27 @@ def find_allow_list(document):
     return allow if isinstance(allow, list) else None
 
 
+def find_linked_settings(repo_root):
+    """Return the settings file's path or its folder's, whichever is a link, or None when neither is."""
+    folder = repo_root / Path(expected.SETTINGS_FILE).parent
+    path = repo_root / expected.SETTINGS_FILE
+    return next((link for link in (folder, path) if link.is_symlink()), None)
+
+
 def check_allow_list(repo_root, findings):
     """Warn about the commands the allow list lacks, and the ones it still allows that no longer exist.
 
     A repo with no settings file, or one with no allow list, doesn't ask for the commands, so it has nothing to check.
     """
+    linked = find_linked_settings(repo_root)
+    if linked is not None:
+        shown = linked.relative_to(repo_root)
+        findings.warning(
+            "settings-allow",
+            f"{shown} is a link, so its allow list wasn't checked",
+            f"Make {shown} a regular file or folder. rnfab won't follow a link that may point outside the repo.",
+        )
+        return
     path = repo_root / expected.SETTINGS_FILE
     if not path.is_file():
         return
