@@ -12,7 +12,9 @@ Setup is finished when every item below passes. When a check fails, fix it and r
 
 2. Run each of the config's `test_command`, `lint_command`, and `format_command` that isn't empty, alone. An empty one is valid: skip it. Each passes when it exits 0.
 3. Read the Outline collection through its MCP server, and see that its spec folder is there.
-4. Ask whether the developer wants notifications. If yes, edit the `[notify]` section of `.rnfab/config.toml` yourself, since `setup files` doesn't take notification settings: set `enabled = true`, and add one `[[notify.channels]]` table per channel with a `type` (`discord` or `telegram`) and a `role` (`primary` or `failover`). The developer adds the secrets to `.env`: `DISCORD_WEBHOOK_URL`, or `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`.
+4. Read the `[notify]` section of `.rnfab/config.toml`, then ask whether the developer wants notifications. Edit the file yourself, since `setup files` doesn't take notification settings, and change only what the answer needs:
+   - **Yes:** set `enabled = true`. Keep every `[[notify.channels]]` table as it is. Add one only for a `role` (`primary` or `failover`) the config lacks, with a `type` (`discord` or `telegram`). The developer adds the secrets to `.env`: `DISCORD_WEBHOOK_URL`, or `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`.
+   - **No:** set `enabled = false`. Leave the channel tables and `stop_hook`.
 5. Send the test message:
 
    ```bash
